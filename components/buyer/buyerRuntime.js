@@ -1,5 +1,9 @@
 import { buyerScripts } from "@/data/buyerScripts";
-import { enhanceBuyerModal, enhanceBuyerView } from "@/components/buyer/buyerMobileEnhancements";
+import {
+  enhanceBuyerHeader,
+  enhanceBuyerModal,
+  enhanceBuyerView,
+} from "@/components/buyer/buyerMobileEnhancements";
 
 export function initBuyerRuntime(initialPage = "home", initialProductId = null) {
   if (typeof window === "undefined") return;
@@ -14,6 +18,19 @@ export function initBuyerRuntime(initialPage = "home", initialProductId = null) 
       script.text = buyerScripts[i];
       document.head.appendChild(script);
       script.remove();
+    }
+
+    // Disable product detail hover zoom
+    window.zm = () => {};
+    window.zo = () => {};
+
+    if (typeof window.buildHeader === "function") {
+      const prevBuildHeader = window.buildHeader;
+      window.buildHeader = function (...args) {
+        const res = prevBuildHeader.apply(this, args);
+        enhanceBuyerHeader();
+        return res;
+      };
     }
 
     if (typeof window.render === "function") {
@@ -47,12 +64,18 @@ export function initBuyerRuntime(initialPage = "home", initialProductId = null) 
       }
     }
 
+    enhanceBuyerHeader();
     enhanceBuyerView();
   } else {
     // Re-render header and main view in case DOM was remounted by React
+    // Disable product detail hover zoom
+    window.zm = () => {};
+    window.zo = () => {};
+
     if (typeof window.buildHeader === "function") {
       window.buildHeader();
     }
+    enhanceBuyerHeader();
     if (typeof window.render === "function") {
       window.render();
     }

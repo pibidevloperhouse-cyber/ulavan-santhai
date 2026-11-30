@@ -92,8 +92,140 @@ function enhanceProductDetail(root) {
   }
 }
 
+export function enhanceBuyerHeader() {
+  if (typeof document === "undefined") return;
+  const logo = document.querySelector("#hd img.lgi");
+  if (logo && !logo.getAttribute("src")?.includes("ulavan-mart-animated.gif")) {
+    logo.setAttribute("src", "/images/ulavan-mart-animated.gif");
+    logo.setAttribute("alt", "Ulavan Mart");
+  }
+}
+
 function enhanceHome(root) {
   if (window.S?.page !== "home") return;
+
+  const hero = root.querySelector(":scope > .hero");
+  if (hero && !root.querySelector(":scope > .buyer-glance-strip")) {
+    const enqCount = Array.isArray(window.S?.enq) ? window.S.enq.length : 0;
+    const savedCount = Array.isArray(window.S?.sv) ? window.S.sv.length : 0;
+    const creditsText =
+      document.querySelector("#cr")?.textContent?.trim() || "Active Buyer Plan";
+
+    const items = [
+      {
+        label: "Catalog",
+        value: "5 Agri Categories",
+        hint: "Explore verified produce",
+        page: "discover",
+        tone: "emerald",
+        icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+      },
+      {
+        label: "Enquiries",
+        value: `${enqCount} ${enqCount === 1 ? "Active" : "Active"}`,
+        hint: "Direct seller chats",
+        page: "enquiries",
+        tone: "leaf",
+        icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+      },
+      {
+        label: "Shortlisted",
+        value: `${savedCount} Saved`,
+        hint: "Your favourite items",
+        page: "saved",
+        tone: "lime",
+        icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+      },
+      {
+        label: "Buyer Plan",
+        value: creditsText,
+        hint: "Subscription & billing",
+        page: "access",
+        tone: "sage",
+        icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      },
+    ];
+
+    const strip = document.createElement("div");
+    strip.className = "buyer-glance-strip";
+    items.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `buyer-glance-card tone-${item.tone}`;
+      btn.addEventListener("click", () => window.go?.(item.page));
+
+      const iconBox = document.createElement("span");
+      iconBox.className = "buyer-glance-icon";
+      iconBox.innerHTML = item.icon;
+
+      const textWrap = document.createElement("span");
+      textWrap.className = "buyer-glance-text";
+
+      const top = document.createElement("span");
+      top.className = "buyer-glance-label";
+      top.textContent = item.label;
+
+      const val = document.createElement("strong");
+      val.className = "buyer-glance-value";
+      val.textContent = item.value;
+
+      const hint = document.createElement("span");
+      hint.className = "buyer-glance-hint";
+      hint.textContent = item.hint;
+
+      textWrap.append(top, val, hint);
+      btn.append(iconBox, textWrap);
+      strip.appendChild(btn);
+    });
+
+    hero.after(strip);
+  }
+
+  // Upgrade "Famous for their ingredient" cards with origin badge & arrow
+  root.querySelectorAll(":scope > .fam .fm").forEach((card) => {
+    if (card.dataset.enhanced === "1") return;
+    card.dataset.enhanced = "1";
+    const badge = document.createElement("span");
+    badge.className = "fm-badge";
+    badge.textContent = "★ Origin Highlight";
+    card.prepend(badge);
+
+    const arrow = document.createElement("span");
+    arrow.className = "fm-go";
+    arrow.textContent = "Explore →";
+    card.append(arrow);
+  });
+
+  // Upgrade "Verified sellers" cards into horizontal supplier cards with Verified tag
+  root.querySelectorAll(":scope > .sr .sc2").forEach((card) => {
+    if (card.dataset.enhanced === "1") return;
+    card.dataset.enhanced = "1";
+    const avatar = card.querySelector(".sa");
+    const nameText = Array.from(card.childNodes)
+      .filter((n) => n.nodeType === 3)
+      .map((n) => n.textContent)
+      .join(" ")
+      .trim();
+
+    if (avatar && nameText) {
+      Array.from(card.childNodes).forEach((n) => {
+        if (n.nodeType === 3) n.remove();
+      });
+      const info = document.createElement("div");
+      info.className = "sc2-info";
+
+      const title = document.createElement("b");
+      title.className = "sc2-name";
+      title.textContent = nameText;
+
+      const sub = document.createElement("span");
+      sub.className = "sc2-badge";
+      sub.textContent = "✓ Verified supplier";
+
+      info.append(title, sub);
+      card.append(info);
+    }
+  });
 
   root.querySelectorAll(":scope > .sx").forEach((heading) => {
     const nextGrid = heading.nextElementSibling;
@@ -107,18 +239,63 @@ function enhanceHome(root) {
 function enhanceDiscover(root) {
   if (window.S?.page !== "discover") return;
 
-  const sideChips = root.querySelector(".fside .ap");
-  const clearAll = root.querySelector(".fside h4 a");
+  const dsc = root.querySelector(".dsc");
+  const fside = dsc?.querySelector(":scope > .fside");
   const sortBar = root.querySelector(".rs > .so");
 
-  if (sortBar && sideChips && !root.querySelector(".rs > .m-active-filters")) {
-    const strip = document.createElement("div");
-    strip.className = "ap m-active-filters";
-    strip.innerHTML = sideChips.innerHTML;
-    if (clearAll) {
-      strip.insertAdjacentHTML("beforeend", clearAll.outerHTML);
+  if (dsc && fside) {
+    if (typeof window.__BUYER_FILTERS_OPEN__ !== "boolean") {
+      window.__BUYER_FILTERS_OPEN__ = true;
     }
-    sortBar.after(strip);
+
+    const toggleSidebar = (next) => {
+      if (typeof window.__TOGGLE_BUYER_FILTERS__ === "function") {
+        window.__TOGGLE_BUYER_FILTERS__(next);
+      } else {
+        window.__BUYER_FILTERS_OPEN__ =
+          typeof next === "boolean" ? next : !window.__BUYER_FILTERS_OPEN__;
+        dsc.classList.toggle("filters-collapsed", !window.__BUYER_FILTERS_OPEN__);
+      }
+    };
+
+    let edgeBtn = dsc.querySelector(":scope > .d-edge-toggle");
+    if (!edgeBtn) {
+      edgeBtn = document.createElement("button");
+      edgeBtn.type = "button";
+      edgeBtn.className = "d-edge-toggle";
+      edgeBtn.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+      dsc.prepend(edgeBtn);
+    }
+
+    const syncEdgeAria = () => {
+      const open = Boolean(window.__BUYER_FILTERS_OPEN__);
+      edgeBtn.title = open ? "Hide filters" : "Show filters";
+      edgeBtn.setAttribute("aria-label", open ? "Hide filters" : "Show filters");
+    };
+
+    edgeBtn.onclick = () => {
+      toggleSidebar();
+      syncEdgeAria();
+    };
+
+    dsc.classList.toggle("filters-collapsed", !window.__BUYER_FILTERS_OPEN__);
+    syncEdgeAria();
+  }
+
+  if (isMobileViewport()) {
+    const sideChips = root.querySelector(".fside .ap");
+    const clearAll = root.querySelector(".fside h4 a");
+
+    if (sortBar && sideChips && !root.querySelector(".rs > .m-active-filters")) {
+      const strip = document.createElement("div");
+      strip.className = "ap m-active-filters";
+      strip.innerHTML = sideChips.innerHTML;
+      if (clearAll) {
+        strip.insertAdjacentHTML("beforeend", clearAll.outerHTML);
+      }
+      sortBar.after(strip);
+    }
   }
 }
 
@@ -291,18 +468,19 @@ function enhanceProfile(root) {
 
 export function enhanceBuyerView() {
   if (typeof window === "undefined") return;
+  enhanceBuyerHeader();
   const root = document.getElementById("v");
   if (!root) return;
 
   root.classList.remove("m-access-page", "m-profile-page");
   closeSelectSheet();
   enhanceHome(root);
+  enhanceDiscover(root);
 
   if (isMobileViewport()) {
     enhanceNotifications(root);
     enhanceAccessPage(root);
     enhanceProductDetail(root);
-    enhanceDiscover(root);
     enhanceEnquiries(root);
     enhanceProfile(root);
   }

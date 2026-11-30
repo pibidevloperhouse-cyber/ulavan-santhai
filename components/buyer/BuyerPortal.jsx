@@ -1,10 +1,26 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import "@/components/buyer/buyer.css";
 import { initBuyerRuntime } from "@/components/buyer/buyerRuntime";
 
 export default function BuyerPortal({ initialPage = "home", initialProductId = null }) {
+  const [isFilterSidebarOpen, setIsFilterSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.__BUYER_FILTERS_OPEN__ = isFilterSidebarOpen;
+    window.__TOGGLE_BUYER_FILTERS__ = (next) => {
+      setIsFilterSidebarOpen((prev) =>
+        typeof next === "boolean" ? next : !prev
+      );
+    };
+    const dsc = document.querySelector("#v .dsc");
+    if (dsc) {
+      dsc.classList.toggle("filters-collapsed", !isFilterSidebarOpen);
+    }
+  }, [isFilterSidebarOpen]);
+
   useEffect(() => {
     initBuyerRuntime(initialPage, initialProductId);
   }, [initialPage, initialProductId]);
