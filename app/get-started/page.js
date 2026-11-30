@@ -13,6 +13,7 @@ export default function GetStartedPage() {
 
   // 1. Initial status reads from local session (instant render, zero flicker)
   const [liveUser, setLiveUser] = useState(null);
+  const [approvalNotice, setApprovalNotice] = useState("");
 
   // 2. Query GET /api/v1/user/me live from Express backend on mount
   useEffect(() => {
@@ -68,15 +69,36 @@ export default function GetStartedPage() {
     ? Boolean(liveUser.sellerOnboarded || liveUser.sellerPaid)
     : Boolean(sessionUser?.sellerOnboarded || sessionUser?.sellerPaid);
 
+  const isSellerApproved = liveUser
+    ? Boolean(liveUser.sellerApproved)
+    : Boolean(sessionUser?.sellerApproved);
+
+  const sellerApprovalStatus =
+    liveUser?.sellerStatus ||
+    sessionUser?.sellerStatus ||
+    (isSellerOnboarded ? "Pending Review" : null);
+
   const isBuyerOnboarded = liveUser
     ? Boolean(liveUser.buyerOnboarded || liveUser.buyerPaid)
     : Boolean(sessionUser?.buyerOnboarded || sessionUser?.buyerPaid);
 
   // 4. Role Selection Redirection Handler
   const handleSelectRole = (role, forceEdit = false) => {
+    setApprovalNotice("");
     try {
       const stored = sessionStorage.getItem("ulavan_user");
       const base = stored ? JSON.parse(stored) : (liveUser || sessionUser || {});
+
+      if (role === "seller" && isSellerOnboarded && !isSellerApproved && !forceEdit) {
+        const msg =
+          sellerApprovalStatus === "Rejected"
+            ? "Your Seller application was rejected by the Admin. Please contact support."
+            : sellerApprovalStatus === "Suspended"
+              ? "Your Seller account has been suspended by the Admin."
+              : "Your Seller account is awaiting Admin approval. You can access the Seller Dashboard only after the Admin approves your application.";
+        setApprovalNotice(msg);
+        return;
+      }
 
       const roleCapitalized = role === "buyer" ? "Buyer" : "Seller";
       const updatedUser = {
@@ -144,9 +166,26 @@ export default function GetStartedPage() {
         "Receive direct farm-gate payments.",
       ],
       isOnboarded: isSellerOnboarded,
-      popularBadge: isSellerOnboarded ? "Active Plan" : "Step 1 to 4 Required",
-      buttonText: isSellerOnboarded ? "Open Seller Dashboard" : "Complete Seller Form (4 Steps)",
-      buttonBg: "bg-[#174B35] hover:bg-[#103A29] text-white",
+      isApproved: isSellerApproved,
+      approvalStatus: sellerApprovalStatus,
+      popularBadge: isSellerOnboarded
+        ? isSellerApproved
+          ? "Active Plan"
+          : sellerApprovalStatus || "Pending Admin Approval"
+        : "Step 1 to 4 Required",
+      buttonText: isSellerOnboarded
+        ? isSellerApproved
+          ? "Open Seller Dashboard"
+          : sellerApprovalStatus === "Rejected"
+            ? "Application Rejected"
+            : sellerApprovalStatus === "Suspended"
+              ? "Account Suspended"
+              : "Awaiting Admin Approval"
+        : "Complete Seller Form (4 Steps)",
+      buttonBg:
+        isSellerOnboarded && !isSellerApproved
+          ? "bg-amber-600 hover:bg-amber-700 text-white"
+          : "bg-[#174B35] hover:bg-[#103A29] text-white",
       borderAccent: "hover:border-[#174B35]",
     },
   ];
@@ -213,6 +252,11 @@ export default function GetStartedPage() {
             <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-[#729B59]" />
             <span>Choose Your Marketplace Role</span>
           </div>
+          {approvalNotice && (
+            <div className="mt-4 max-w-xl mx-auto p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-semibold shadow-xs">
+              {approvalNotice}
+            </div>
+          )}
         </div>
 
         {/* 2 Large Image Cards Grid: Buyer and Seller */}
@@ -224,11 +268,18 @@ export default function GetStartedPage() {
               className={`group bg-white rounded-2xl sm:rounded-3xl overflow-hidden border border-gray-200/90 sm:border-2 shadow-xs sm:shadow-sm hover:shadow-xl ${card.borderAccent} transition-all duration-300 flex flex-col cursor-pointer hover:-translate-y-1 relative`}
             >
               {/* Active Plan / Popular Badge (Desktop only on image; moved below photo on mobile so face is never covered) */}
-              {card.isOnboarded ? (
+              {card.isOnboarded && (card.role !== "seller" || card.isApproved) ? (
                 <div className="hidden sm:block absolute sm:top-4 sm:right-4 z-20">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shadow-md tracking-wide">
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                     Verified Plan Active
+                  </span>
+                </div>
+              ) : card.isOnboarded && card.role === "seller" && !card.isApproved ? (
+                <div className="hidden sm:block absolute sm:top-4 sm:right-4 z-20">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-600 text-white text-[11px] font-bold shadow-md tracking-wide">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                    {card.approvalStatus || "Pending Admin Approval"}
                   </span>
                 </div>
               ) : card.popularBadge ? (
@@ -270,10 +321,15 @@ export default function GetStartedPage() {
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#174B35] bg-[#E8F0E3] px-2.5 py-1 rounded-lg border border-[#729B59]/30">
                       {card.badge}
                     </span>
-                    {card.isOnboarded ? (
+                    {card.isOnboarded && (card.role !== "seller" || card.isApproved) ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-2xs tracking-wide shrink-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                         Verified Plan Active
+                      </span>
+                    ) : card.isOnboarded && card.role === "seller" && !card.isApproved ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-600 text-white text-[10px] font-bold shadow-2xs tracking-wide shrink-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                        {card.approvalStatus || "Pending Admin Approval"}
                       </span>
                     ) : card.popularBadge ? (
                       <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#174B35] text-white text-[10px] font-bold shadow-2xs tracking-wide shrink-0">

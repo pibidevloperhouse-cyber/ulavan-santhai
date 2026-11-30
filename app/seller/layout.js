@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import SellerSidebar from "@/components/seller/layout/SellerSidebar";
@@ -13,6 +13,105 @@ function SellerLayoutShell({ children }) {
   const { isMobileMenuOpen, closeMobileMenu, openMobileMenu } = useSeller();
   const sessionUser = useSessionUser();
   const profile = getDynamicSellerProfile(sessionUser);
+  const [approvalGate, setApprovalGate] = useState({
+    checked: false,
+    blocked: false,
+    status: null,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifySellerApproval() {
+      if (typeof window === "undefined") return;
+      const token =
+        sessionStorage.getItem("ulavan_auth_token") ||
+        localStorage.getItem("ulavan_auth_token");
+      if (!token) {
+        setApprovalGate({ checked: true, blocked: false, status: null });
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/user/me", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+          },
+          cache: "no-store",
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const u = data?.user || data?.data || data;
+          if (!cancelled && u) {
+            try {
+              sessionStorage.setItem("ulavan_user", JSON.stringify(u));
+            } catch {}
+
+            if (u.sellerOnboarded && !u.sellerApproved) {
+              setApprovalGate({
+                checked: true,
+                blocked: true,
+                status: u.sellerStatus || "Pending Review",
+              });
+              return;
+            }
+          }
+        }
+      } catch {
+        // fallback cleanly
+      }
+
+      if (!cancelled) {
+        setApprovalGate({ checked: true, blocked: false, status: null });
+      }
+    }
+
+    verifySellerApproval();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (approvalGate.checked && approvalGate.blocked) {
+    return (
+      <div className="min-h-screen bg-[#F5F5EB] flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl border border-amber-200 shadow-xl max-w-md w-full p-7 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 mx-auto flex items-center justify-center font-black text-2xl">
+            !
+          </div>
+          <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+            Status: {approvalGate.status || "Pending Review"}
+          </span>
+          <h2 className="text-xl font-black text-[#174B35]">
+            Seller Account Awaiting Admin Approval
+          </h2>
+          <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+            {approvalGate.status === "Rejected"
+              ? "Your seller application was rejected by the Admin. Please contact support for details."
+              : approvalGate.status === "Suspended"
+                ? "Your seller account is currently suspended by the Admin."
+                : "Your seller profile and uploaded documents are under Admin review. You can access the Seller Dashboard only after the Admin approves your account."}
+          </p>
+          <div className="flex items-center justify-center gap-2.5 pt-2">
+            <Link
+              href="/get-started"
+              className="px-4 py-2.5 rounded-xl bg-[#174B35] hover:bg-[#103A29] text-white text-xs font-bold transition-colors"
+            >
+              Back to Role Selection
+            </Link>
+            <Link
+              href="/login"
+              className="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-colors"
+            >
+              Sign In Again
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F5F5EB] text-[#0B3C26] pt-14 lg:pt-0 overflow-x-clip">
