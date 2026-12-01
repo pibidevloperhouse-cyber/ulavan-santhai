@@ -12,6 +12,17 @@ export const PRODUCT_CATEGORIES = [
   "Value-Added Products",
 ];
 
+export const LEGACY_SELLER_ROLE_CODES = [
+  "Farmer",
+  "Agricultural Producer",
+  "Organic Producer",
+  "Raw-Material Provider",
+  "Ingredient Producer",
+  "Manufacturer",
+  "Value-Added Manufacturer",
+  "Other",
+];
+
 export const CATEGORY_TO_STORAGE_CODES = {
   "Agricultural Products": ["Farmer", "Agricultural Producer"],
   "Organic Products": ["Organic Producer"],
@@ -19,6 +30,27 @@ export const CATEGORY_TO_STORAGE_CODES = {
   "Agriculture-Derived Ingredients": ["Ingredient Producer"],
   "Value-Added Products": ["Value-Added Manufacturer", "Manufacturer"],
 };
+
+export function getCombinedProductCategories(sellerCategories = [], unlockedCategories = []) {
+  const activeList =
+    Array.isArray(sellerCategories) && sellerCategories.length > 0
+      ? sellerCategories.filter((c) => c.status !== "Inactive")
+      : getSellerCategories().filter((c) => c.status !== "Inactive");
+
+  const customAdminCategories = activeList
+    .map((c) => c.code || c.name)
+    .filter((name) => name && !LEGACY_SELLER_ROLE_CODES.includes(name));
+
+  return Array.from(
+    new Set([
+      ...PRODUCT_CATEGORIES,
+      ...customAdminCategories,
+      ...unlockedCategories.filter(
+        (name) => name && !LEGACY_SELLER_ROLE_CODES.includes(name)
+      ),
+    ])
+  );
+}
 
 export default function BasicInfoSection({
   productName,
@@ -38,10 +70,16 @@ export default function BasicInfoSection({
       ? sellerCategories.filter((c) => c.status !== "Inactive")
       : getSellerCategories().filter((c) => c.status !== "Inactive");
 
-  const unlockedSet = new Set(unlockedCategories);
-  const isSelectedCategoryUnlocked = Boolean(
-    productCategory && unlockedSet.has(productCategory)
+  const unlockedNormSet = new Set(
+    unlockedCategories.map((c) => String(c || "").trim().toLowerCase())
   );
+  const isCategoryUnlocked = (cat) =>
+    Boolean(cat && unlockedNormSet.has(String(cat).trim().toLowerCase()));
+  const allCategories = getCombinedProductCategories(
+    activeCategoriesList,
+    unlockedCategories
+  );
+  const isSelectedCategoryUnlocked = isCategoryUnlocked(productCategory);
 
   const mappedCodes = CATEGORY_TO_STORAGE_CODES[productCategory] || [];
   const availableSubcategories = isSelectedCategoryUnlocked
@@ -62,10 +100,10 @@ export default function BasicInfoSection({
 
   const categoryOptions = [
     { value: "", label: "Select a category" },
-    ...PRODUCT_CATEGORIES.map((cat) => ({
+    ...allCategories.map((cat) => ({
       value: cat,
       label: cat,
-      locked: !unlockedSet.has(cat),
+      locked: !isCategoryUnlocked(cat),
     })),
   ];
 

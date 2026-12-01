@@ -13,6 +13,7 @@ import {
 import BasicInfoSection, {
   PRODUCT_CATEGORIES,
   CATEGORY_TO_STORAGE_CODES,
+  getCombinedProductCategories,
 } from "@/components/seller/products/add/BasicInfoSection";
 import ProductImagesSection from "@/components/seller/products/add/ProductImagesSection";
 import CertificationsSection from "@/components/seller/products/add/CertificationsSection";
@@ -199,48 +200,92 @@ function AddProductFormContent() {
   }, []);
 
   const unlockedCategories = useMemo(() => {
-    const mergedUser = liveProfileUser
+    let localStoredUser = null;
+    if (typeof window !== "undefined") {
+      try {
+        const rawLocal = localStorage.getItem("ulavan_registered_user");
+        if (rawLocal) localStoredUser = JSON.parse(rawLocal);
+      } catch {
+        // ignore parse errors
+      }
+    }
+
+    const baseUser = liveProfileUser
       ? {
           ...liveProfileUser,
           ...sessionUser,
           subType: sessionUser?.subType || liveProfileUser.subType || "",
           sellerType: sessionUser?.sellerType || liveProfileUser.sellerType || "",
-          sellerTypes:
-            sessionUser?.sellerTypes?.length > 0
-              ? sessionUser.sellerTypes
-              : liveProfileUser.sellerTypes || null,
+          sellerTypes: Array.from(
+            new Set([
+              ...(sessionUser?.sellerTypes || []),
+              ...(liveProfileUser.sellerTypes || []),
+            ])
+          ),
           unlockedCategories: Array.from(
             new Set([
               ...(sessionUser?.unlockedCategories || []),
               ...(liveProfileUser.unlockedCategories || []),
+              ...(sessionUser?.sellerData?.unlockedCategories || []),
+              ...(liveProfileUser.sellerData?.unlockedCategories || []),
+              ...(localStoredUser?.sellerData?.unlockedCategories || []),
+              ...(localStoredUser?.unlockedCategories || []),
             ])
           ),
           sellerData: {
             ...(liveProfileUser.sellerData || {}),
             ...(sessionUser?.sellerData || {}),
+            unlockedCategories: Array.from(
+              new Set([
+                ...(liveProfileUser.sellerData?.unlockedCategories || []),
+                ...(sessionUser?.sellerData?.unlockedCategories || []),
+                ...(localStoredUser?.sellerData?.unlockedCategories || []),
+              ])
+            ),
           },
         }
-      : sessionUser;
+      : {
+          ...(localStoredUser || {}),
+          ...(sessionUser || {}),
+          unlockedCategories: Array.from(
+            new Set([
+              ...(sessionUser?.unlockedCategories || []),
+              ...(sessionUser?.sellerData?.unlockedCategories || []),
+              ...(localStoredUser?.unlockedCategories || []),
+              ...(localStoredUser?.sellerData?.unlockedCategories || []),
+            ])
+          ),
+        };
 
-    const rawUnlocked = getSellerUnlockedCategories(mergedUser, sellerCategories);
-    const rawSet = new Set(rawUnlocked);
+    const rawUnlocked = getSellerUnlockedCategories(baseUser, sellerCategories);
+    const rawNormSet = new Set(
+      rawUnlocked.map((item) => String(item || "").trim().toLowerCase())
+    );
+    const allAvailable = getCombinedProductCategories(sellerCategories, rawUnlocked);
 
-    return PRODUCT_CATEGORIES.filter((prodCat) => {
-      if (rawSet.has(prodCat)) return true;
+    return allAvailable.filter((prodCat) => {
+      const prodNorm = String(prodCat || "").trim().toLowerCase();
+      if (rawNormSet.has(prodNorm)) return true;
       const mappedCodes = CATEGORY_TO_STORAGE_CODES[prodCat] || [];
-      return mappedCodes.some((code) => rawSet.has(code));
+      return mappedCodes.some((code) =>
+        rawNormSet.has(String(code || "").trim().toLowerCase())
+      );
     });
   }, [sessionUser, liveProfileUser, sellerCategories]);
 
   const mappedUnlockedParam = useMemo(() => {
     if (!unlockedParam) return "";
-    if (PRODUCT_CATEGORIES.includes(unlockedParam)) return unlockedParam;
+    const allAvailable = getCombinedProductCategories(
+      sellerCategories,
+      unlockedCategories
+    );
+    if (allAvailable.includes(unlockedParam)) return unlockedParam;
     return (
       PRODUCT_CATEGORIES.find((prodCat) =>
         (CATEGORY_TO_STORAGE_CODES[prodCat] || []).includes(unlockedParam)
-      ) || ""
+      ) || unlockedParam
     );
-  }, [unlockedParam]);
+  }, [unlockedParam, sellerCategories, unlockedCategories]);
 
   const effectiveProductCategory =
     productCategory ||
@@ -344,9 +389,7 @@ function AddProductFormContent() {
       if (res.success && res.data?.product) {
         const p = res.data.product;
         setProductName(p.name || "");
-        setProductCategory(
-          PRODUCT_CATEGORIES.includes(p.category) ? p.category : ""
-        );
+        setProductCategory(p.category || "");
         setProductSubcategory(p.subcategory || p.productSubcategory || "");
         setProductType(p.productType || "");
         setVariety(p.variety || "");

@@ -294,7 +294,17 @@ export function saveBuyerCategories(categories) {
 /**
  * Add a new Category (for Seller or Buyer)
  */
-export function createCategoryItem(role, { name, subcategories = [], status = "Active" }) {
+export function createCategoryItem(
+  role,
+  {
+    name,
+    subcategories = [],
+    status = "Active",
+    requiredDocuments = [],
+    complianceFields = [],
+    productFields = [],
+  }
+) {
   const isSeller = role === "seller";
   const currentList = isSeller ? getSellerCategories() : getBuyerCategories();
 
@@ -307,6 +317,9 @@ export function createCategoryItem(role, { name, subcategories = [], status = "A
     subcategories: Array.isArray(subcategories)
       ? subcategories.filter(Boolean)
       : subcategories.split(",").map((s) => s.trim()).filter(Boolean),
+    requiredDocuments: Array.isArray(requiredDocuments) ? requiredDocuments : [],
+    complianceFields: Array.isArray(complianceFields) ? complianceFields : [],
+    productFields: Array.isArray(productFields) ? productFields : [],
     status,
   };
 

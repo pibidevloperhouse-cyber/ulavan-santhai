@@ -46,9 +46,32 @@ export default function CategoriesTab({ onNotify }) {
   const [showEditCatModal, setShowEditCatModal] = useState(false);
 
   // Form State for Create Category
+  const DEFAULT_ONBOARDING_DOCS = [
+    "LAND_PROOF",
+    "ORGANIC_CERTIFICATE",
+    "GST_CERTIFICATE",
+    "FSSAI_LICENSE",
+    "FPO_CERTIFICATE",
+    "ID_PROOF",
+  ];
   const [newCatRole, setNewCatRole] = useState("seller");
   const [newCatName, setNewCatName] = useState("");
   const [newCatSubcategories, setNewCatSubcategories] = useState("");
+  const [availableDocs, setAvailableDocs] = useState(DEFAULT_ONBOARDING_DOCS);
+  const [selectedDocs, setSelectedDocs] = useState([]);
+  const [customDocInput, setCustomDocInput] = useState("");
+  const [complianceQuestions, setComplianceQuestions] = useState([
+    {
+      id: "q1",
+      question: "Are you GST Registered?",
+      type: "Yes / No",
+      required: false,
+      followUpLabel: "GSTIN Number",
+    },
+  ]);
+  const [productDynamicFields, setProductDynamicFields] = useState([
+    { id: "f1", label: "Variety", type: "Text", required: true },
+  ]);
 
   // Form State for Create Subcategory
   const [subcatRole, setSubcatRole] = useState("seller");
@@ -135,6 +158,84 @@ export default function CategoriesTab({ onNotify }) {
     }
   };
 
+  const resetCreateCategoryForm = () => {
+    setNewCatName("");
+    setNewCatSubcategories("");
+    setAvailableDocs(DEFAULT_ONBOARDING_DOCS);
+    setSelectedDocs([]);
+    setCustomDocInput("");
+    setComplianceQuestions([
+      {
+        id: "q1",
+        question: "Are you GST Registered?",
+        type: "Yes / No",
+        required: false,
+        followUpLabel: "GSTIN Number",
+      },
+    ]);
+    setProductDynamicFields([
+      { id: "f1", label: "Variety", type: "Text", required: true },
+    ]);
+  };
+
+  const handleToggleDoc = (docName) => {
+    setSelectedDocs((prev) =>
+      prev.includes(docName) ? prev.filter((d) => d !== docName) : [...prev, docName]
+    );
+  };
+
+  const handleAddCustomDoc = () => {
+    const clean = customDocInput.trim();
+    if (!clean) return;
+    if (!availableDocs.includes(clean)) {
+      setAvailableDocs((prev) => [...prev, clean]);
+    }
+    if (!selectedDocs.includes(clean)) {
+      setSelectedDocs((prev) => [...prev, clean]);
+    }
+    setCustomDocInput("");
+  };
+
+  const handleAddComplianceQuestion = () => {
+    setComplianceQuestions((prev) => [
+      ...prev,
+      {
+        id: `q_${Date.now()}`,
+        question: "",
+        type: "Yes / No",
+        required: false,
+        followUpLabel: "",
+      },
+    ]);
+  };
+
+  const handleUpdateComplianceQuestion = (id, key, val) => {
+    setComplianceQuestions((prev) =>
+      prev.map((q) => (q.id === id ? { ...q, [key]: val } : q))
+    );
+  };
+
+  const handleRemoveComplianceQuestion = (id) => {
+    setComplianceQuestions((prev) => prev.filter((q) => q.id !== id));
+  };
+
+  const handleAddProductField = () => {
+    setProductDynamicFields((prev) => [
+      ...prev,
+      { id: `f_${Date.now()}`, label: "", type: "Text", required: false },
+    ]);
+  };
+
+  const handleUpdateProductField = (id, key, val) => {
+    setProductDynamicFields((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, [key]: val } : f))
+    );
+  };
+
+  const handleRemoveProductField = (id) => {
+    setProductDynamicFields((prev) => prev.filter((f) => f.id !== id));
+  };
+
   // Handle Submit Create Category
   const handleCreateCategory = (e) => {
     e.preventDefault();
@@ -148,13 +249,18 @@ export default function CategoriesTab({ onNotify }) {
     const created = createCategoryItem(newCatRole, {
       name: newCatName.trim(),
       subcategories: subList.length > 0 ? subList : ["General Agricultural Produce"],
+      requiredDocuments: newCatRole === "seller" ? selectedDocs : [],
+      complianceFields:
+        newCatRole === "seller"
+          ? complianceQuestions.filter((q) => q.question.trim())
+          : [],
+      productFields: productDynamicFields.filter((f) => f.label.trim()),
       status: "Active",
     });
 
     loadCategories();
     setShowAddCatModal(false);
-    setNewCatName("");
-    setNewCatSubcategories("");
+    resetCreateCategoryForm();
 
     if (onNotify) {
       onNotify(`Created "${created.name}" for ${newCatRole === "seller" ? "Seller" : "Buyer"} onboarding!`);
@@ -587,7 +693,7 @@ export default function CategoriesTab({ onNotify }) {
       {/* ======================================================== */}
       {showAddCatModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/60 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
-          <div className="relative bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
+          <div className="relative bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
             {/* Top Green Accent Ribbon */}
             <div className="h-2 w-full bg-gradient-to-r from-[#174B35] via-emerald-500 to-[#174B35]" />
 
@@ -617,7 +723,7 @@ export default function CategoriesTab({ onNotify }) {
               </button>
             </div>
 
-            <form onSubmit={handleCreateCategory} className="p-6 space-y-4.5 text-xs">
+            <form onSubmit={handleCreateCategory} className="p-6 space-y-4.5 text-xs overflow-y-auto flex-1">
               {/* Target Role Selector */}
               <div>
                 <label className="block text-[11px] font-bold text-gray-800 tracking-wide uppercase mb-1.5">
@@ -685,6 +791,204 @@ export default function CategoriesTab({ onNotify }) {
                 <p className="text-[11px] text-gray-500 mt-1 font-medium">
                   Separate each subcategory with a comma (,). These appear dynamically in the onboarding form.
                 </p>
+              </div>
+
+              {/* Required Onboarding Documents (Seller) */}
+              {newCatRole === "seller" && (
+                <div className="space-y-2.5">
+                  <label className="block text-[11px] font-bold text-gray-800 tracking-wide uppercase">
+                    Required Onboarding Documents
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {availableDocs.map((doc) => {
+                      const active = selectedDocs.includes(doc);
+                      return (
+                        <button
+                          key={doc}
+                          type="button"
+                          onClick={() => handleToggleDoc(doc)}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                            active
+                              ? "bg-[#174B35] text-white border-[#174B35] shadow-xs"
+                              : "bg-white text-gray-700 border-gray-200 hover:border-emerald-400 hover:bg-emerald-50/40"
+                          }`}
+                        >
+                          {doc}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add custom doc (e.g. APEDA Certificate, Trade License)"
+                      value={customDocInput}
+                      onChange={(e) => setCustomDocInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddCustomDoc();
+                        }
+                      }}
+                      className="flex-1 px-3.5 py-2 text-xs bg-white border border-gray-300 rounded-xl text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-[#174B35]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomDoc}
+                      className="px-3.5 py-2 rounded-xl bg-[#174B35] hover:bg-[#103A29] text-white font-bold text-xs shrink-0 cursor-pointer transition-colors"
+                    >
+                      + Add Doc
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Seller Onboarding Compliance Fields */}
+              {newCatRole === "seller" && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[11px] font-bold text-gray-800 tracking-wide uppercase">
+                      Seller Onboarding Compliance Fields
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAddComplianceQuestion}
+                      className="text-[11px] font-extrabold text-[#174B35] hover:underline cursor-pointer"
+                    >
+                      + Add Question
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {complianceQuestions.map((q) => (
+                      <div
+                        key={q.id}
+                        className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="e.g. Are you GST Registered?"
+                            value={q.question}
+                            onChange={(e) =>
+                              handleUpdateComplianceQuestion(q.id, "question", e.target.value)
+                            }
+                            className="flex-1 min-w-[160px] px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl text-gray-900 font-medium focus:outline-none focus:border-[#174B35]"
+                          />
+                          <select
+                            value={q.type}
+                            onChange={(e) =>
+                              handleUpdateComplianceQuestion(q.id, "type", e.target.value)
+                            }
+                            className="px-2.5 py-2 text-xs bg-white border border-gray-200 rounded-xl text-gray-800 font-semibold focus:outline-none focus:border-[#174B35]"
+                          >
+                            <option value="Yes / No">Yes / No</option>
+                            <option value="Text">Text</option>
+                            <option value="Number">Number</option>
+                            <option value="Select">Select</option>
+                          </select>
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-700 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(q.required)}
+                              onChange={(e) =>
+                                handleUpdateComplianceQuestion(q.id, "required", e.target.checked)
+                              }
+                              className="rounded accent-[#174B35] cursor-pointer"
+                            />
+                            <span>Req</span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveComplianceQuestion(q.id)}
+                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            aria-label="Remove question"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {q.type === "Yes / No" && (
+                          <input
+                            type="text"
+                            placeholder="Follow-up field label (e.g. GSTIN Number)"
+                            value={q.followUpLabel}
+                            onChange={(e) =>
+                              handleUpdateComplianceQuestion(q.id, "followUpLabel", e.target.value)
+                            }
+                            className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl text-gray-900 focus:outline-none focus:border-[#174B35]"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Add-Product Dynamic Fields */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-bold text-gray-800 tracking-wide uppercase">
+                    Add-Product Dynamic Fields
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddProductField}
+                    className="text-[11px] font-extrabold text-[#174B35] hover:underline cursor-pointer"
+                  >
+                    + Add Field
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {productDynamicFields.map((field) => (
+                    <div
+                      key={field.id}
+                      className="p-3 rounded-2xl bg-gray-50 border border-gray-200 flex flex-wrap items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        placeholder="e.g. Variety"
+                        value={field.label}
+                        onChange={(e) =>
+                          handleUpdateProductField(field.id, "label", e.target.value)
+                        }
+                        className="flex-1 min-w-[160px] px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl text-gray-900 font-medium focus:outline-none focus:border-[#174B35]"
+                      />
+                      <select
+                        value={field.type}
+                        onChange={(e) =>
+                          handleUpdateProductField(field.id, "type", e.target.value)
+                        }
+                        className="px-2.5 py-2 text-xs bg-white border border-gray-200 rounded-xl text-gray-800 font-semibold focus:outline-none focus:border-[#174B35]"
+                      >
+                        <option value="Text">Text</option>
+                        <option value="Number">Number</option>
+                        <option value="Textarea">Textarea</option>
+                        <option value="Select">Select</option>
+                        <option value="File">File</option>
+                      </select>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(field.required)}
+                          onChange={(e) =>
+                            handleUpdateProductField(field.id, "required", e.target.checked)
+                          }
+                          className="rounded accent-[#174B35] cursor-pointer"
+                        />
+                        <span>Req</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveProductField(field.id)}
+                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        aria-label="Remove field"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Live Info Banner */}
@@ -842,7 +1146,7 @@ export default function CategoriesTab({ onNotify }) {
       {/* ======================================================== */}
       {showEditCatModal && editingCategory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/60 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
-          <div className="relative bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
+          <div className="relative bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
             {/* Top Green Accent Ribbon */}
             <div className="h-2 w-full bg-gradient-to-r from-[#174B35] via-emerald-500 to-[#174B35]" />
 

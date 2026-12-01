@@ -110,33 +110,74 @@ function SellerSubscriptionContent() {
     [mergedUser]
   );
 
-  const unlockedCategories = useMemo(() => {
-    const rawUnlocked = getSellerUnlockedCategories(mergedUser, sellerCategories);
-    const rawSet = new Set(rawUnlocked);
+  const allUnlockableCategories = useMemo(
+    () => getCombinedProductCategories(sellerCategories),
+    [sellerCategories]
+  );
 
-    return PRODUCT_CATEGORIES.filter((prodCat) => {
-      if (rawSet.has(prodCat)) return true;
+  const unlockedCategories = useMemo(() => {
+    let localStoredUser = null;
+    if (typeof window !== "undefined") {
+      try {
+        const rawLocal = localStorage.getItem("ulavan_registered_user");
+        if (rawLocal) localStoredUser = JSON.parse(rawLocal);
+      } catch {
+        // ignore parse errors
+      }
+    }
+
+    const combinedUser = {
+      ...(localStoredUser || {}),
+      ...(mergedUser || {}),
+      unlockedCategories: Array.from(
+        new Set([
+          ...(mergedUser?.unlockedCategories || []),
+          ...(mergedUser?.sellerData?.unlockedCategories || []),
+          ...(localStoredUser?.unlockedCategories || []),
+          ...(localStoredUser?.sellerData?.unlockedCategories || []),
+        ])
+      ),
+    };
+
+    const rawUnlocked = getSellerUnlockedCategories(combinedUser, sellerCategories);
+    const rawNormSet = new Set(
+      rawUnlocked.map((item) => String(item || "").trim().toLowerCase())
+    );
+
+    return allUnlockableCategories.filter((prodCat) => {
+      const prodNorm = String(prodCat || "").trim().toLowerCase();
+      if (rawNormSet.has(prodNorm)) return true;
       const mappedCodes = CATEGORY_TO_STORAGE_CODES[prodCat] || [];
-      return mappedCodes.some((code) => rawSet.has(code));
+      return mappedCodes.some((code) =>
+        rawNormSet.has(String(code || "").trim().toLowerCase())
+      );
     });
-  }, [mergedUser, sellerCategories]);
+  }, [mergedUser, sellerCategories, allUnlockableCategories]);
 
   const lockedCategoryOptions = useMemo(() => {
-    const unlockedSet = new Set(unlockedCategories);
-    return PRODUCT_CATEGORIES.filter((name) => !unlockedSet.has(name)).map(
-      (name) => ({ value: name, label: name })
+    const unlockedNormSet = new Set(
+      unlockedCategories.map((c) => String(c || "").trim().toLowerCase())
     );
-  }, [unlockedCategories]);
+    return allUnlockableCategories
+      .filter((name) => !unlockedNormSet.has(String(name || "").trim().toLowerCase()))
+      .map((name) => ({ value: name, label: name }));
+  }, [allUnlockableCategories, unlockedCategories]);
 
   const normalizedUnlockParam = useMemo(() => {
     if (!unlockParam) return "";
-    if (PRODUCT_CATEGORIES.includes(unlockParam)) return unlockParam;
+    const targetNorm = unlockParam.trim().toLowerCase();
+    const directMatch = allUnlockableCategories.find(
+      (cat) => cat.trim().toLowerCase() === targetNorm
+    );
+    if (directMatch) return directMatch;
     return (
       PRODUCT_CATEGORIES.find((prodCat) =>
-        (CATEGORY_TO_STORAGE_CODES[prodCat] || []).includes(unlockParam)
-      ) || ""
+        (CATEGORY_TO_STORAGE_CODES[prodCat] || []).some(
+          (code) => code.trim().toLowerCase() === targetNorm
+        )
+      ) || unlockParam
     );
-  }, [unlockParam]);
+  }, [unlockParam, allUnlockableCategories]);
 
   // Manual selection overrides URL param cleanly; "__NONE__" switches back to renewal mode
   const [manualUnlockCategory, setManualUnlockCategory] = useState(null);
