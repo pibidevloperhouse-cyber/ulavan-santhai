@@ -24,9 +24,16 @@ export default function RenewPlanCard({
   return (
     <div className="bg-white border border-[#DDE7CE] rounded-2xl p-4 sm:p-6 shadow-2xs space-y-5 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E7EEDB]">
-        <h2 className="text-sm font-extrabold text-[#0B3C26]">
-          {isUnlockFlow ? "Step 2 · Pay & unlock category" : "Renew or buy plan"}
-        </h2>
+        <div>
+          <h2 className="text-sm font-extrabold text-[#0B3C26]">
+            {isUnlockFlow ? "Pay & unlock category" : "Renew annual plan"}
+          </h2>
+          <p className="text-[11px] text-[#54754B] mt-0.5">
+            {isUnlockFlow
+              ? "Unlocks this product category for listing & selling."
+              : "Extends your Seller membership by 1 year."}
+          </p>
+        </div>
         {isUnlockFlow && (
           <span
             className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -139,7 +146,7 @@ export default function RenewPlanCard({
               ? "Processing payment..."
               : isUnlockFlow
               ? `Pay ${planPrice} & Unlock`
-              : `Pay ${planPrice}`}
+              : `Renew plan · ${planPrice}`}
           </span>
         </button>
       )}

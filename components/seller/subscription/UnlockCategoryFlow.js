@@ -22,14 +22,90 @@ export const STANDARD_SELLER_TYPES = [
   "Value-Added Products",
 ];
 
+export const DOC_META_MAP = {
+  LAND_PROOF: {
+    title: "Patta / Chitta Document",
+    description:
+      "Upload your official Patta / Chitta document for farm cultivation verification.",
+  },
+  ORGANIC_CERTIFICATE: {
+    title: "Organic Certification Document (NPOP / PGS-India)",
+    description:
+      "Upload valid NPOP scope certificate from an accredited organic certification agency.",
+  },
+  GST_CERTIFICATE: {
+    title: "GST Registration Certificate (Form REG-06)",
+    description: "Upload valid GST registration certificate for your business.",
+  },
+  FSSAI_LICENSE: {
+    title: "FSSAI Food Safety License Certificate",
+    description:
+      "Mandatory state or central FSSAI registration certificate for food products.",
+  },
+  FPO_CERTIFICATE: {
+    title: "FPO / Cooperative Registration Certificate",
+    description: "Certificate of Incorporation or Society Registration proof.",
+  },
+  ID_PROOF: {
+    title: "Identity Proof (Aadhaar Card / Voter ID / PAN)",
+    description:
+      "Government identity proof of the account owner or registered business.",
+  },
+  BANK_PASSBOOK: {
+    title: "Bank Account Passbook / Cancelled Cheque",
+    description:
+      "Required for direct farm-gate settlement with buyers with 0% platform commission.",
+  },
+};
+
 /**
  * Resolves required verification documents for unlocking a Seller classification.
+ * Prioritizes Admin-configured `requiredDocuments` on dynamic categories,
+ * falling back to standard BRD classification rules.
  */
 export function getUnlockDocRequirements(
   category,
-  { hasFssai = "No", hasGst = "No" } = {}
+  { hasFssai = "No", hasGst = "No", sellerCategories = [] } = {}
 ) {
   if (!category) return [];
+
+  const normCat = String(category).trim().toLowerCase();
+  const matchedCategoryObj = (
+    Array.isArray(sellerCategories) ? sellerCategories : []
+  ).find(
+    (c) =>
+      String(c?.name || "").trim().toLowerCase() === normCat ||
+      String(c?.code || "").trim().toLowerCase() === normCat
+  );
+
+  // Use exact Admin-configured requiredDocuments when present
+  if (
+    matchedCategoryObj &&
+    Array.isArray(matchedCategoryObj.requiredDocuments) &&
+    matchedCategoryObj.requiredDocuments.length > 0
+  ) {
+    const seen = new Set();
+    return matchedCategoryObj.requiredDocuments
+      .map((rawDoc) => String(rawDoc || "").trim())
+      .filter(Boolean)
+      .reduce((acc, rawDoc) => {
+        const normalizedCode = rawDoc.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+        if (seen.has(normalizedCode)) return acc;
+        seen.add(normalizedCode);
+
+        const meta = DOC_META_MAP[normalizedCode];
+        acc.push({
+          docType: normalizedCode,
+          title: meta ? meta.title : rawDoc,
+          description: meta
+            ? meta.description
+            : `Upload valid ${rawDoc} for ${category} verification.`,
+          required: true,
+        });
+        return acc;
+      }, []);
+  }
+
   const isCustom = !STANDARD_SELLER_TYPES.includes(category);
   const docs = [];
 
@@ -130,6 +206,8 @@ export default function UnlockCategoryFlow({
   lockedCategoryOptions = [],
   unlockedCategories = [],
   requestedAlreadyUnlocked = false,
+  isPreselectedUnlock = false,
+  sellerCategories = [],
   onSelectCategory,
   onClearUnlock,
   uploadedDocs = {},
@@ -143,13 +221,28 @@ export default function UnlockCategoryFlow({
   areRequiredDocsReady = false,
   unlockResult = null,
 }) {
+  const normCat = String(unlockCategory || "").trim().toLowerCase();
+  const matchedCategoryObj = (
+    Array.isArray(sellerCategories) ? sellerCategories : []
+  ).find(
+    (c) =>
+      String(c?.name || "").trim().toLowerCase() === normCat ||
+      String(c?.code || "").trim().toLowerCase() === normCat
+  );
+  const hasExplicitAdminDocs =
+    Boolean(matchedCategoryObj) &&
+    Array.isArray(matchedCategoryObj.requiredDocuments) &&
+    matchedCategoryObj.requiredDocuments.length > 0;
+
   const isCustomCategory =
     Boolean(unlockCategory) && !STANDARD_SELLER_TYPES.includes(unlockCategory);
   const showFssaiToggle =
-    unlockCategory === "Ingredient Producer" ||
-    unlockCategory === "Agriculture-Derived Ingredients";
+    !hasExplicitAdminDocs &&
+    (unlockCategory === "Ingredient Producer" ||
+      unlockCategory === "Agriculture-Derived Ingredients");
   const showGstToggle =
-    unlockCategory === "Agricultural Producer" || isCustomCategory;
+    !hasExplicitAdminDocs &&
+    (unlockCategory === "Agricultural Producer" || isCustomCategory);
 
   if (unlockResult) {
     return (
@@ -334,13 +427,28 @@ export default function UnlockCategoryFlow({
         </div>
       )}
 
-      {/* Classification Selector + Active Categories */}
+      {/* Classification Selector / Preselected Category + Active Categories */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
         <div className="min-w-0">
           <label className="block text-xs font-semibold text-[#3C5840] mb-1">
-            Category to unlock
+            {isPreselectedUnlock ? "Selected category to unlock" : "Category to unlock"}
           </label>
-          {lockedCategoryOptions.length > 0 ? (
+          {isPreselectedUnlock && unlockCategory ? (
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#ECF9C4] border border-[#C5E37A] flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#0B3C26] truncate">
+                {unlockCategory}
+              </span>
+              {lockedCategoryOptions.length > 1 && onSelectCategory && (
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory(unlockCategory)}
+                  className="text-[11px] font-bold text-[#2D8A3E] hover:underline shrink-0 cursor-pointer"
+                >
+                  Change
+                </button>
+              )}
+            </div>
+          ) : lockedCategoryOptions.length > 0 ? (
             <SellerSelect
               value={unlockCategory}
               onChange={onSelectCategory}

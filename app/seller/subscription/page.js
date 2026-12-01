@@ -4,15 +4,15 @@ import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import CurrentSubscriptionCard from "@/components/seller/subscription/CurrentSubscriptionCard";
 import RenewPlanCard from "@/components/seller/subscription/RenewPlanCard";
-import PaymentFlowSteps from "@/components/seller/subscription/PaymentFlowSteps";
-import PaymentResultCards from "@/components/seller/subscription/PaymentResultCards";
 import PaymentHistoryTable from "@/components/seller/subscription/PaymentHistoryTable";
+import { ShieldCheck, LockOpen, CheckCircle2 } from "lucide-react";
 import UnlockCategoryFlow, {
   getUnlockDocRequirements,
 } from "@/components/seller/subscription/UnlockCategoryFlow";
 import {
   PRODUCT_CATEGORIES,
   CATEGORY_TO_STORAGE_CODES,
+  getCombinedProductCategories,
 } from "@/components/seller/products/add/BasicInfoSection";
 import { useSessionUser } from "@/services/sessionAuth";
 import {
@@ -38,6 +38,7 @@ function SellerSubscriptionContent() {
   const sessionUser = useSessionUser();
   const [sellerCategories, setSellerCategories] = useState(getSellerCategories);
   const [liveProfileUser, setLiveProfileUser] = useState(null);
+  const [manualTab, setManualTab] = useState("plan");
 
   // Sync dynamic admin categories + live backend seller profile
   useEffect(() => {
@@ -232,8 +233,13 @@ function SellerSubscriptionContent() {
       : "";
 
   const docRequirements = useMemo(
-    () => getUnlockDocRequirements(activeUnlockCategory, { hasFssai, hasGst }),
-    [activeUnlockCategory, hasFssai, hasGst]
+    () =>
+      getUnlockDocRequirements(activeUnlockCategory, {
+        hasFssai,
+        hasGst,
+        sellerCategories,
+      }),
+    [activeUnlockCategory, hasFssai, hasGst, sellerCategories]
   );
 
   const areRequiredDocsReady =
@@ -552,107 +558,253 @@ function SellerSubscriptionContent() {
     }, 1500);
   };
 
+  const isUnlockMode = Boolean(activeUnlockCategory || requestedAlreadyUnlocked);
+  const activeTab = isUnlockMode ? "unlock" : manualTab;
+
+  const switchToPlanTab = () => {
+    handleClearUnlock();
+    setManualTab("plan");
+  };
+
+  const switchToUnlockTab = () => {
+    setManualTab("unlock");
+    if (!activeUnlockCategory && lockedCategoryOptions.length > 0) {
+      handleSelectUnlockCategory(lockedCategoryOptions[0].value);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#0B3C26]">
-          Subscription and payments
-        </h1>
-        <p className="text-xs text-[#4E6D45] mt-0.5">
-          {activeUnlockCategory
-            ? `Upload required documents and complete ₹365 payment to unlock ${activeUnlockCategory}`
-            : "Manage your Seller plan, unlock categories, and view payment history"}
-        </p>
+    <div className="space-y-5">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0B3C26]">
+            Subscription &amp; Payments
+          </h1>
+          <p className="text-xs text-[#4E6D45] mt-0.5">
+            Choose whether you want to renew your annual Seller plan or unlock a new product category.
+          </p>
+        </div>
       </div>
 
-      {/* Top Section: Document Upload / Current Plan (Left) & Payment Card (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-        <div className="lg:col-span-7 min-w-0 space-y-5">
-          {(activeUnlockCategory || requestedAlreadyUnlocked) && (
-            <UnlockCategoryFlow
-              unlockCategory={activeUnlockCategory}
-              lockedCategoryOptions={lockedCategoryOptions}
-              unlockedCategories={unlockedCategories}
-              requestedAlreadyUnlocked={requestedAlreadyUnlocked}
-              onSelectCategory={handleSelectUnlockCategory}
-              onClearUnlock={handleClearUnlock}
-              uploadedDocs={uploadedDocs}
-              onUploadSuccess={(docType, doc) => {
-                setPaymentError("");
-                setUploadedDocs((prev) => ({ ...prev, [docType]: doc }));
-              }}
-              onRemoveDoc={(docType) =>
-                setUploadedDocs((prev) => {
-                  const next = { ...prev };
-                  delete next[docType];
-                  return next;
-                })
-              }
-              hasFssai={hasFssai}
-              onHasFssaiChange={(val) => {
-                setHasFssai(val);
-                if (val === "No") {
+      {/* Clear 2-Card Mode Selector showing exact difference */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <button
+          type="button"
+          onClick={switchToPlanTab}
+          className={`text-left rounded-2xl p-4 border-2 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+            activeTab === "plan"
+              ? "bg-[#0B3C26] border-[#0B3C26] text-white shadow-sm"
+              : "bg-white border-[#DDE7CE] hover:border-[#8DC63F] text-[#0B3C26]"
+          }`}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                activeTab === "plan"
+                  ? "bg-[#C5F340] text-[#0B3C26]"
+                  : "bg-[#ECF9C4] text-[#1E7C3A]"
+              }`}
+            >
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-extrabold">Current Plan &amp; Renew</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeTab === "plan"
+                      ? "bg-white/15 text-[#C5F340]"
+                      : "bg-[#F5F7EC] text-[#4E6D45]"
+                  }`}
+                >
+                  ₹365 / year
+                </span>
+              </div>
+              <p
+                className={`text-xs mt-1 ${
+                  activeTab === "plan" ? "text-white/80" : "text-[#4E6D45]"
+                }`}
+              >
+                View active plan validity &amp; extend your Seller account for 1 year.
+              </p>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={switchToUnlockTab}
+          className={`text-left rounded-2xl p-4 border-2 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+            activeTab === "unlock"
+              ? "bg-[#0B3C26] border-[#0B3C26] text-white shadow-sm"
+              : "bg-white border-[#DDE7CE] hover:border-[#8DC63F] text-[#0B3C26]"
+          }`}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                activeTab === "unlock"
+                  ? "bg-[#C5F340] text-[#0B3C26]"
+                  : "bg-[#ECF9C4] text-[#1E7C3A]"
+              }`}
+            >
+              <LockOpen className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-extrabold">Unlock New Category</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeTab === "unlock"
+                      ? "bg-white/15 text-[#C5F340]"
+                      : "bg-[#F5F7EC] text-[#4E6D45]"
+                  }`}
+                >
+                  ₹365 / category
+                </span>
+                {lockedCategoryOptions.length > 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      activeTab === "unlock"
+                        ? "bg-[#C5F340] text-[#0B3C26]"
+                        : "bg-[#ECF9C4] text-[#0B3C26]"
+                    }`}
+                  >
+                    {lockedCategoryOptions.length} available
+                  </span>
+                )}
+              </div>
+              <p
+                className={`text-xs mt-1 ${
+                  activeTab === "unlock" ? "text-white/80" : "text-[#4E6D45]"
+                }`}
+              >
+                Upload category documents &amp; unlock another category to sell products in.
+              </p>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      {/* Main Content: Either Current Plan & Renew OR Unlock New Category */}
+      {activeTab === "unlock" ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+          <div className="lg:col-span-7 min-w-0">
+            {activeUnlockCategory || requestedAlreadyUnlocked ? (
+              <UnlockCategoryFlow
+                unlockCategory={activeUnlockCategory}
+                lockedCategoryOptions={lockedCategoryOptions}
+                unlockedCategories={unlockedCategories}
+                requestedAlreadyUnlocked={requestedAlreadyUnlocked}
+                isPreselectedUnlock={Boolean(
+                  normalizedUnlockParam && !manualUnlockCategory
+                )}
+                sellerCategories={sellerCategories}
+                onSelectCategory={handleSelectUnlockCategory}
+                onClearUnlock={switchToPlanTab}
+                uploadedDocs={uploadedDocs}
+                onUploadSuccess={(docType, doc) => {
+                  setPaymentError("");
+                  setUploadedDocs((prev) => ({ ...prev, [docType]: doc }));
+                }}
+                onRemoveDoc={(docType) =>
                   setUploadedDocs((prev) => {
                     const next = { ...prev };
-                    delete next.FSSAI_LICENSE;
+                    delete next[docType];
                     return next;
-                  });
+                  })
                 }
-              }}
-              hasGst={hasGst}
-              onHasGstChange={(val) => {
-                setHasGst(val);
-                if (val === "No") {
-                  setUploadedDocs((prev) => {
-                    const next = { ...prev };
-                    delete next.GST_CERTIFICATE;
-                    return next;
-                  });
-                }
-              }}
-              docRequirements={docRequirements}
-              areRequiredDocsReady={areRequiredDocsReady}
-              unlockResult={unlockResult}
-            />
+                hasFssai={hasFssai}
+                onHasFssaiChange={(val) => {
+                  setHasFssai(val);
+                  if (val === "No") {
+                    setUploadedDocs((prev) => {
+                      const next = { ...prev };
+                      delete next.FSSAI_LICENSE;
+                      return next;
+                    });
+                  }
+                }}
+                hasGst={hasGst}
+                onHasGstChange={(val) => {
+                  setHasGst(val);
+                  if (val === "No") {
+                    setUploadedDocs((prev) => {
+                      const next = { ...prev };
+                      delete next.GST_CERTIFICATE;
+                      return next;
+                    });
+                  }
+                }}
+                docRequirements={docRequirements}
+                areRequiredDocsReady={areRequiredDocsReady}
+                unlockResult={unlockResult}
+              />
+            ) : (
+              <div className="bg-white rounded-2xl border border-[#DDE7CE] p-6 sm:p-8 text-center space-y-3 shadow-2xs">
+                <div className="w-11 h-11 rounded-full bg-[#ECF9C4] text-[#1E7C3A] mx-auto flex items-center justify-center">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <h2 className="text-base font-extrabold text-[#0B3C26]">
+                  All Categories Unlocked
+                </h2>
+                <p className="text-xs text-[#4E6D45] max-w-md mx-auto">
+                  You already have access to all available seller categories. You can manage your membership or renew your annual plan from Current Plan &amp; Renew.
+                </p>
+                <button
+                  type="button"
+                  onClick={switchToPlanTab}
+                  className="inline-flex items-center justify-center px-4 py-2.5 bg-[#0B3C26] hover:bg-[#135334] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  Back to Current Plan &amp; Renew
+                </button>
+              </div>
+            )}
+          </div>
+
+          {activeUnlockCategory && (
+            <div className="lg:col-span-5 min-w-0">
+              <RenewPlanCard
+                planPrice="₹365"
+                unlockCategory={activeUnlockCategory}
+                docRequirements={docRequirements}
+                uploadedDocs={uploadedDocs}
+                areRequiredDocsReady={areRequiredDocsReady}
+                onPay={handlePay}
+                isProcessing={isProcessingPayment}
+                paymentNotice={paymentNotice}
+                paymentError={paymentError}
+                unlockResult={unlockResult}
+              />
+            </div>
           )}
-
-          <CurrentSubscriptionCard
-            subscription={profile.subscription}
-            unlockedCategories={unlockedCategories}
-            lockedCategoryOptions={activeUnlockCategory ? [] : lockedCategoryOptions}
-            onRenew={() => {
-              if (activeUnlockCategory) {
-                handleClearUnlock();
-              } else {
-                handlePay();
-              }
-            }}
-            onStartUnlock={(cat) => handleSelectUnlockCategory(cat)}
-          />
         </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+          <div className="lg:col-span-7 min-w-0">
+            <CurrentSubscriptionCard
+              subscription={profile.subscription}
+              unlockedCategories={unlockedCategories}
+            />
+          </div>
 
-        <div className="lg:col-span-5 min-w-0">
-          <RenewPlanCard
-            planPrice="₹365"
-            unlockCategory={activeUnlockCategory}
-            docRequirements={docRequirements}
-            uploadedDocs={uploadedDocs}
-            areRequiredDocsReady={areRequiredDocsReady}
-            onPay={handlePay}
-            isProcessing={isProcessingPayment}
-            paymentNotice={paymentNotice}
-            paymentError={paymentError}
-            unlockResult={unlockResult}
-          />
+          <div className="lg:col-span-5 min-w-0">
+            <RenewPlanCard
+              planPrice="₹365"
+              unlockCategory=""
+              docRequirements={[]}
+              uploadedDocs={{}}
+              areRequiredDocsReady={true}
+              onPay={handlePay}
+              isProcessing={isProcessingPayment}
+              paymentNotice={paymentNotice}
+              paymentError={paymentError}
+              unlockResult={null}
+            />
+          </div>
         </div>
-      </div>
-
-      {/* Payment Flow */}
-      <PaymentFlowSteps />
-
-      {/* Payment Result Screens Reference */}
-      <PaymentResultCards onRetry={handlePay} />
+      )}
 
       {/* Payment History */}
       <PaymentHistoryTable

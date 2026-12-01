@@ -436,6 +436,9 @@ function OnboardingContent({ initialRole, initialMode = "", initialUnlockCategor
     setSellerType(isAlreadySelected ? (nextSelected[0] || "") : type);
     setUploadedDocs({});
     setFormError("");
+    if (!isAlreadySelected) {
+      setShowMultiRoleModal(true);
+    }
   };
 
   const handleSellerTypeChange = (type) => {
@@ -1663,26 +1666,27 @@ function OnboardingContent({ initialRole, initialMode = "", initialUnlockCategor
                     )}
                   </div>
 
-                  {/* Live Multi-Category Amount Card */}
-                  {selectedSellerTypes.length > 0 && (
-                    <div className="bg-[#EDF7EE] border border-[#D3E8D6] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-in fade-in">
-                      <div>
-                        <div className="text-sm font-extrabold text-[#174B35]">
-                          ₹365 per category / month
-                        </div>
-                        <div className="text-xs text-gray-600 font-medium mt-0.5">
-                          {selectedSellerTypes.length} {selectedSellerTypes.length === 1 ? "category" : "categories"} selected • Total: <strong className="text-gray-900">₹{(selectedSellerTypes.length * 365).toLocaleString("en-IN")} / month</strong>
-                        </div>
+                  {/* Live Multi-Category Payment Box (Always visible while choosing categories) */}
+                  <div className="bg-[#EDF7EE] border border-[#D3E8D6] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-extrabold text-[#174B35]">
+                        ₹365 per category / month
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowMultiRoleModal(true)}
-                        className="text-xs font-bold text-[#174B35] hover:underline self-start sm:self-auto cursor-pointer"
-                      >
-                        View breakdown
-                      </button>
+                      <div className="text-xs text-gray-600 font-medium mt-0.5">
+                        {selectedSellerTypes.length}{" "}
+                        {selectedSellerTypes.length === 1 ? "category" : "categories"} selected •{" "}
+                        Total:{" "}
+                        <strong className="text-gray-900">
+                          ₹{(selectedSellerTypes.length * 365).toLocaleString("en-IN")} / month
+                        </strong>
+                      </div>
                     </div>
-                  )}
+                    <div className="flex items-center gap-3 self-start sm:self-auto">
+                      <span className="px-3 py-1 rounded-xl bg-white border border-[#D3E8D6] text-xs font-extrabold text-[#174B35]">
+                        ₹{(selectedSellerTypes.length * 365).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
 
                   {/* Common Location Details for Seller */}
                   <div className="pt-4 border-t border-gray-200/80 space-y-4">
@@ -2697,10 +2701,10 @@ function OnboardingContent({ initialRole, initialMode = "", initialUnlockCategor
             {/* Dynamic Calculation Box */}
             <div className="bg-[#EDF7EE] border border-[#D3E8D6] rounded-2xl p-4 sm:p-5 mb-6 text-center">
               <div className="text-sm sm:text-base font-extrabold text-gray-900">
-                ₹365 per role / month
+                ₹365 per category / month
               </div>
               <div className="text-xs sm:text-sm text-gray-600 font-medium mt-1">
-                {selectedSellerTypes.length} {selectedSellerTypes.length === 1 ? "role" : "roles"} selected • Total: ₹{(selectedSellerTypes.length * 365).toLocaleString("en-IN")} / month
+                {selectedSellerTypes.length} {selectedSellerTypes.length === 1 ? "category" : "categories"} selected • Total: ₹{(selectedSellerTypes.length * 365).toLocaleString("en-IN")} / month
               </div>
             </div>
 
