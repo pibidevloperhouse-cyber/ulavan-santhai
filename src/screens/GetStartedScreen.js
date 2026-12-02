@@ -63,6 +63,9 @@ export default function GetStartedScreen({
 
   // Priority order: liveUser from backend > initialUser prop > session cache user
   const sessionUser = initialUser || getSessionCache().user;
+  const activeUser = liveUser || sessionUser;
+  const isSellerOnboarded = Boolean(activeUser?.sellerOnboarded || activeUser?.sellerPaid);
+  const isBuyerOnboarded = Boolean(activeUser?.buyerOnboarded || activeUser?.buyerPaid);
 
   const userName =
     liveUser?.name ||
@@ -79,7 +82,9 @@ export default function GetStartedScreen({
       activeSessionUser.role = roleCapitalized;
 
       if (role === 'seller') {
-        if (onNavigateToOnboarding) {
+        if (isSellerOnboarded && onSelectRole) {
+          onSelectRole('seller', activeUser);
+        } else if (onNavigateToOnboarding) {
           onNavigateToOnboarding('seller', 1);
         } else if (onNavigateToRegister) {
           onNavigateToRegister('SELLER');
@@ -113,10 +118,10 @@ export default function GetStartedScreen({
       tagline:
         'For commercial traders, retailers, restaurants, food processors, and wholesale buyers.',
       badge: 'SOURCING & PROCUREMENT',
+      isOnboarded: isBuyerOnboarded,
       image: require('../../assets/images/get-started/buyer-wholesale.jpg'),
       alt: 'Wholesale APMC agriculture mandi with buyers inspecting crates of fresh produce',
       benefits: [
-        'You can select multiple classifications. A ₹365 fee applies to each selected classification.',
         'Find verified agricultural products.',
         'Discover direct farm producers.',
         'Connect directly with suppliers.',
@@ -130,6 +135,7 @@ export default function GetStartedScreen({
       tagline:
         'For farmers, FPOs, organic producers, plantation growers, and agri-processors.',
       badge: 'PRODUCERS & FARMERS',
+      isOnboarded: isSellerOnboarded,
       image: require('../../assets/images/get-started/seller-farmer.jpg'),
       alt: 'Smiling Indian farmer in paddy field holding freshly harvested crops',
       benefits: [
@@ -138,7 +144,7 @@ export default function GetStartedScreen({
         'Connect directly with bulk verified buyers.',
         'Receive direct farm-gate payments.',
       ],
-      buttonText: 'Complete Seller Form (4 Steps)',
+      buttonText: isSellerOnboarded ? 'Open Seller Dashboard' : 'Complete Seller Form (4 Steps)',
       buttonBg: '#174B35',
     },
   ];
@@ -239,6 +245,12 @@ export default function GetStartedScreen({
 
                 {/* Content Body */}
                 <View style={styles.cardBody}>
+                  {card.isOnboarded && (
+                    <View style={styles.activePlanPill}>
+                      <View style={styles.activePlanDot} />
+                      <Text style={styles.activePlanText}>Verified Plan Active</Text>
+                    </View>
+                  )}
                   <Text style={styles.cardTagline}>{card.tagline}</Text>
 
                   {/* Benefits List */}
@@ -472,6 +484,28 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     padding: 20,
+  },
+  activePlanPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#059669',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    gap: 6,
+    marginBottom: 10,
+  },
+  activePlanDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+  },
+  activePlanText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   cardTagline: {
     fontSize: 13.5,

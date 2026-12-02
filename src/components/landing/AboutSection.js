@@ -7,6 +7,9 @@ import {
   StyleSheet,
 } from 'react-native';
 
+const DIRECT_ACCESS_ICON = require('../../../assets/images/direct-access-icon.png');
+const DOCUMENTED_TRUST_ICON = require('../../../assets/images/documented-trust-icon.png');
+
 export default function AboutSection({ onNavigateToRegister }) {
   return (
     <View style={styles.container}>
@@ -38,7 +41,11 @@ export default function AboutSection({ onNavigateToRegister }) {
         {/* Card 1: Direct Access */}
         <View style={[styles.pillarCard, styles.pillarWhite]}>
           <View style={styles.pillarIconWrapper}>
-            <Text style={styles.pillarIconText}>🌐</Text>
+            <Image
+              source={DIRECT_ACCESS_ICON}
+              style={styles.pillarIconImage}
+              resizeMode="contain"
+            />
           </View>
           <Text style={styles.pillarTitle}>Direct Access</Text>
           <Text style={styles.pillarDescription}>
@@ -50,7 +57,11 @@ export default function AboutSection({ onNavigateToRegister }) {
         {/* Card 2: Documented Trust */}
         <View style={[styles.pillarCard, styles.pillarGreen]}>
           <View style={styles.pillarIconWrapper}>
-            <Text style={styles.pillarIconText}>🛡️</Text>
+            <Image
+              source={DOCUMENTED_TRUST_ICON}
+              style={styles.pillarIconImage}
+              resizeMode="contain"
+            />
           </View>
           <Text style={styles.pillarTitle}>Documented Trust</Text>
           <Text style={styles.pillarDescription}>
@@ -167,8 +178,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
   },
-  pillarIconText: {
-    fontSize: 28,
+  pillarIconImage: {
+    width: 30,
+    height: 30,
   },
   pillarTitle: {
     fontSize: 22,

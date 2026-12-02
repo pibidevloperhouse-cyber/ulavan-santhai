@@ -2,9 +2,17 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+
+const CREATE_ACCOUNT_ICON = require('../../../assets/images/create-account-icon.png');
+const SETUP_PROFILE_ICON = require('../../../assets/images/setup-profile-icon.png');
+const CONNECT_BUYERS_ICON = require('../../../assets/images/connect-buyers-icon.png');
+const DISCOVER_PRODUCTS_ICON = require('../../../assets/images/discover-products-icon.png');
+const LIST_PRODUCTS_ICON = require('../../../assets/images/list-products-icon.png');
+const SEND_ENQUIRY_ICON = require('../../../assets/images/send-enquiry-icon.png');
 
 const JOURNEYS = {
   buyer: [
@@ -15,7 +23,7 @@ const JOURNEYS = {
       caption: 'Start with one account',
       mainSceneTitle: 'Your account starts here',
       items: ['Name & contact details', 'Create your password'],
-      icon: '',
+      iconImage: CREATE_ACCOUNT_ICON,
     },
     {
       stepName: 'Profile',
@@ -24,7 +32,7 @@ const JOURNEYS = {
       caption: 'Tell us what you need',
       mainSceneTitle: 'Tell us about yourself',
       items: ['Individual or business buyer', 'Submit details for review'],
-      icon: '📋',
+      iconImage: SETUP_PROFILE_ICON,
     },
     {
       stepName: 'Discover',
@@ -33,7 +41,7 @@ const JOURNEYS = {
       caption: 'Find the right match',
       mainSceneTitle: 'Find what you need',
       items: ['Products • quantities • suppliers', 'Review listing information'],
-      icon: '🔍',
+      iconImage: DISCOVER_PRODUCTS_ICON,
     },
     {
       stepName: 'Connect',
@@ -42,7 +50,7 @@ const JOURNEYS = {
       caption: 'Start a conversation',
       mainSceneTitle: 'A conversation creates a connection',
       items: ['Ask about availability & quantity', 'Discuss your requirements directly'],
-      icon: '💬',
+      iconImage: SEND_ENQUIRY_ICON,
     },
   ],
   seller: [
@@ -53,7 +61,7 @@ const JOURNEYS = {
       caption: 'Start with one account',
       mainSceneTitle: 'Your account starts here',
       items: ['Name & contact details', 'Create your password'],
-      icon: '📱',
+      iconImage: CREATE_ACCOUNT_ICON,
     },
     {
       stepName: 'Profile',
@@ -62,7 +70,7 @@ const JOURNEYS = {
       caption: 'Submit for review',
       mainSceneTitle: 'Tell us about yourself',
       items: ['Business category & documents', 'Submit details for review'],
-      icon: '📋',
+      iconImage: SETUP_PROFILE_ICON,
     },
     {
       stepName: 'List products',
@@ -71,7 +79,7 @@ const JOURNEYS = {
       caption: 'Help buyers discover you',
       mainSceneTitle: 'Show buyers what you supply',
       items: ['Photos • quantities • product details', 'Submit your listing for approval'],
-      icon: '🌾',
+      iconImage: LIST_PRODUCTS_ICON,
     },
     {
       stepName: 'Connect',
@@ -80,7 +88,7 @@ const JOURNEYS = {
       caption: 'Turn interest into connections',
       mainSceneTitle: 'A conversation creates a connection',
       items: ['Respond to interested buyers', 'Discuss your requirements directly'],
-      icon: '🤝',
+      iconImage: CONNECT_BUYERS_ICON,
     },
   ],
 };
@@ -213,7 +221,17 @@ export default function HowItWorksSection({ onNavigateToRegister }) {
           </View>
 
           <View style={styles.sceneBody}>
-            <Text style={styles.sceneEmoji}>{stepData.icon}</Text>
+            {stepData.iconImage ? (
+              <View style={styles.sceneIconBadge}>
+                <Image
+                  source={stepData.iconImage}
+                  style={styles.sceneIconImage}
+                  resizeMode="contain"
+                />
+              </View>
+            ) : (
+              <Text style={styles.sceneEmoji}>{stepData.icon}</Text>
+            )}
             <Text style={styles.sceneMainTitle}>{stepData.mainSceneTitle}</Text>
 
             <View style={styles.sceneItems}>
@@ -432,6 +450,26 @@ const styles = StyleSheet.create({
     fontSize: 36,
     marginBottom: 10,
   },
+  sceneIconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: '#EAF3E6',
+    borderWidth: 1.5,
+    borderColor: '#CFE3CA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    shadowColor: '#174B35',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  sceneIconImage: {
+    width: 34,
+    height: 34,
+  },
   sceneMainTitle: {
     fontSize: 17,
     fontWeight: '800',
@@ -457,8 +495,8 @@ const styles = StyleSheet.create({
   },
   itemCheckWrapper: {
     width: 22,
-    height: 22,
     borderRadius: 11,
+    height: 22,
     backgroundColor: '#C5F340',
     alignItems: 'center',
     justifyContent: 'center',

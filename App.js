@@ -6,6 +6,7 @@ import {
   RegisterScreen,
   HomeScreen,
   GetStartedScreen,
+  SellerPortal,
 } from './src/screens';
 import Colors from './src/theme/colors';
 import BuyerOnboarding from './src/screens/BuyerOnboarding';
@@ -66,13 +67,14 @@ export default function App() {
     setResumeRole(null);
   };
 
-  const handleSelectRoleFromGetStarted = (role) => {
+  const handleSelectRoleFromGetStarted = (role, payload = null) => {
     setUser((prev) => ({
       ...(prev || {}),
+      ...(payload && typeof payload === 'object' ? payload : {}),
       role: role === 'seller' ? 'SELLER' : 'BUYER',
       activeRole: role,
     }));
-    setActiveScreen('home');
+    setActiveScreen(role === 'seller' ? 'seller-dashboard' : 'home');
   };
 
   const handleLogout = () => {
@@ -86,7 +88,11 @@ export default function App() {
     <View style={styles.safeArea}>
       <StatusBar
         barStyle="dark-content"
-        backgroundColor={currentView === 'landing' || currentView === 'get-started' ? '#FFFFFF' : Colors.background}
+        backgroundColor={
+          currentView === 'landing' || currentView === 'get-started' || currentView === 'seller-dashboard'
+            ? '#FFFFFF'
+            : Colors.background
+        }
       />
       <View style={styles.container}>
         {currentView === 'landing' && (
@@ -104,7 +110,7 @@ export default function App() {
             onNavigateToLanding={handleNavigateToLanding}
             onNavigateToLogin={handleNavigateToLogin}
             onNavigateToRegister={handleNavigateToRegister}
-            onSelectRole={handleSelectRoleFromGetStarted}
+            onSelectRole={(role, liveData) => handleSelectRoleFromGetStarted(role, liveData)}
             onNavigateToOnboarding={(role) => {
               setActiveScreen(role === 'seller' ? 'seller-onboarding' : 'buyer-onboarding');
             }}
@@ -117,7 +123,25 @@ export default function App() {
             onChangeRole={handleNavigateToGetStarted}
             onSwitchRole={() => setActiveScreen(currentView === 'seller-onboarding' ? 'buyer-onboarding' : 'seller-onboarding')}
             onLogout={() => { clearSessionCache(); handleLogout(); }}
-            onComplete={() => handleSelectRoleFromGetStarted(currentView === 'seller-onboarding' ? 'seller' : 'buyer')}
+            onComplete={(payload) =>
+              handleSelectRoleFromGetStarted(
+                currentView === 'seller-onboarding' ? 'seller' : 'buyer',
+                payload
+              )
+            }
+          />
+        )}
+
+        {currentView === 'seller-dashboard' && (
+          <SellerPortal
+            user={user}
+            token={token}
+            onLogout={handleLogout}
+            onNavigateToGetStarted={handleNavigateToGetStarted}
+            onOpenSellerOnboarding={() => setActiveScreen('seller-onboarding')}
+            onUserUpdated={(updatedUser) =>
+              setUser((prev) => ({ ...(prev || {}), ...updatedUser }))
+            }
           />
         )}
 

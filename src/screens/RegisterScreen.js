@@ -9,8 +9,12 @@ import {
   Platform,
   ActivityIndicator,
   StyleSheet,
+  Image,
   ImageBackground,
 } from 'react-native';
+
+const EYE_ICON = require('../../assets/images/eye-icon.png');
+const EYE_OFF_ICON = require('../../assets/images/eye-off-icon.png');
 import Colors from '../theme/colors';
 import { FeedbackModal, OtpModal } from '../components';
 import {
@@ -225,9 +229,6 @@ export default function RegisterScreen({
                 <View style={[styles.leaf, styles.upperLeaf]} />
                 <View style={[styles.leaf, styles.lowerLeaf]} />
               </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>ACCOUNT REGISTRATION</Text>
-              </View>
               <Text accessibilityRole="header" style={styles.title}>Create Your{'\n'}Account</Text>
 
               {/* Full Name */}
@@ -309,7 +310,11 @@ export default function RegisterScreen({
                     onPress={() => setShowPassword(!showPassword)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.eyeIcon}>👁︎</Text>
+                    <Image
+                      source={showPassword ? EYE_ICON : EYE_OFF_ICON}
+                      style={styles.eyeIconImage}
+                      resizeMode="contain"
+                    />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -336,7 +341,11 @@ export default function RegisterScreen({
                     onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.eyeIcon}>👁︎</Text>
+                    <Image
+                      source={showConfirmPassword ? EYE_ICON : EYE_OFF_ICON}
+                      style={styles.eyeIconImage}
+                      resizeMode="contain"
+                    />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -483,15 +492,7 @@ const styles = StyleSheet.create({
   leaf: { position: 'absolute', width: 34, height: 20, borderTopLeftRadius: 20, borderBottomRightRadius: 20 },
   upperLeaf: { right: -3, top: 12, backgroundColor: '#94BD48', transform: [{ rotate: '85deg' }] },
   lowerLeaf: { right: 25, top: 29, backgroundColor: '#ADD353', transform: [{ rotate: '24deg' }] },
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 20,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.mintPill,
-  },
-  badgeText: { fontSize: 14, fontWeight: '700', color: Colors.primary },
-  title: { fontSize: 38, fontWeight: '800', color: Colors.primary, marginTop: 12, marginBottom: 24 },
+  title: { fontSize: 38, fontWeight: '800', color: Colors.primary, marginTop: 0, marginBottom: 24 },
   inputGroup: {
     marginBottom: 18,
   },
@@ -525,9 +526,9 @@ const styles = StyleSheet.create({
   eyeButton: {
     padding: 6,
   },
-  eyeIcon: {
-    fontSize: 16,
-    color: Colors.primary,
+  eyeIconImage: {
+    width: 20,
+    height: 20,
   },
   termsRow: {
     flexDirection: 'row',

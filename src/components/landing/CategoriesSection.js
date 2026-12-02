@@ -84,16 +84,13 @@ export default function CategoriesSection({ onNavigateToRegister }) {
             onPress={() => onNavigateToRegister()}
             activeOpacity={0.88}
           >
-            {/* Image Preview with Tag */}
+            {/* Image Preview */}
             <View style={styles.imageWrapper}>
               <Image
                 source={cat.image}
                 style={styles.cardImage}
                 resizeMode="cover"
               />
-              <View style={styles.tagBadge}>
-                <Text style={styles.tagBadgeText}>{cat.categoryTag}</Text>
-              </View>
             </View>
 
             {/* Content Body */}
@@ -173,21 +170,6 @@ const styles = StyleSheet.create({
   cardImage: {
     width: '100%',
     height: '100%',
-  },
-  tagBadge: {
-    position: 'absolute',
-    top: 14,
-    left: 14,
-    backgroundColor: 'rgba(0, 0, 0, 0.68)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  tagBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.4,
   },
   cardBody: {
     padding: 20,

@@ -12,7 +12,7 @@ const FEATURES = [
     title: 'One Common Platform',
     description:
       'Bring agricultural producers, suppliers, buyers and businesses together.',
-    icon: '🌐',
+    iconImage: require('../../../assets/images/why-platform-icon.png'),
     isToneGreen: false,
   },
   {
@@ -20,7 +20,7 @@ const FEATURES = [
     title: 'Discover Products & Suppliers',
     description:
       'Explore agricultural categories and find relevant suppliers.',
-    icon: '🔍',
+    iconImage: require('../../../assets/images/why-discover-icon.png'),
     isToneGreen: true,
   },
   {
@@ -28,7 +28,7 @@ const FEATURES = [
     title: 'Buyer & Seller Accounts',
     description:
       'Register as a buyer, seller or both based on your business needs.',
-    icon: '👥',
+    iconImage: require('../../../assets/images/why-accounts-icon.png'),
     isToneGreen: false,
   },
   {
@@ -36,7 +36,7 @@ const FEATURES = [
     title: 'Seller Profile Review',
     description:
       'A structured profile review process supports seller onboarding.',
-    icon: '🛡️',
+    iconImage: require('../../../assets/images/why-review-icon.png'),
     isToneGreen: true,
   },
   {
@@ -44,7 +44,7 @@ const FEATURES = [
     title: 'Business Connections',
     description:
       'Find relevant agricultural businesses and build new connections.',
-    icon: '🤝',
+    iconImage: require('../../../assets/images/why-connect-icon.png'),
     isToneGreen: false,
   },
 ];
@@ -97,7 +97,11 @@ export default function WhyChooseUsSection() {
             ]}
           >
             <View style={styles.iconCircle}>
-              <Text style={styles.iconEmoji}>{item.icon}</Text>
+              <Image
+                source={item.iconImage}
+                style={styles.iconImage}
+                resizeMode="contain"
+              />
             </View>
 
             <Text style={styles.featureTitle}>
@@ -216,8 +220,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 12,
   },
-  iconEmoji: {
-    fontSize: 22,
+  iconImage: {
+    width: 26,
+    height: 26,
   },
   featureTitle: {
     fontSize: 18,

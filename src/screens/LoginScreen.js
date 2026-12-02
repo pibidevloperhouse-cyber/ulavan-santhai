@@ -9,8 +9,14 @@ import {
   Platform,
   ActivityIndicator,
   StyleSheet,
+  Image,
   ImageBackground,
 } from 'react-native';
+
+const EMAIL_ICON = require('../../assets/images/email-icon.png');
+const PASSWORD_ICON = require('../../assets/images/password-icon.png');
+const EYE_ICON = require('../../assets/images/eye-icon.png');
+const EYE_OFF_ICON = require('../../assets/images/eye-off-icon.png');
 import Colors from '../theme/colors';
 import {
   FeedbackModal,
@@ -208,15 +214,13 @@ export default function LoginScreen({
                 </View>
               ) : null}
 
-              <TouchableOpacity
-                style={styles.badge}
-                accessibilityRole="button"
-                accessibilityLabel="Open server settings"
-                onPress={() => setShowServerModal(true)}
+              <Text
+                accessibilityRole="header"
+                style={styles.title}
+                onLongPress={() => setShowServerModal(true)}
               >
-                <Text style={styles.badgeText}>✓   SIGN IN TO YOUR ACCOUNT</Text>
-              </TouchableOpacity>
-              <Text accessibilityRole="header" style={styles.title}>Welcome Back</Text>
+                Welcome Back
+              </Text>
 
               {/* Identifier Input */}
               <View style={styles.inputGroup}>
@@ -224,7 +228,7 @@ export default function LoginScreen({
                   Email Address <Text style={styles.required}>*</Text>
                 </Text>
                 <View style={[styles.inputWrapper, focusedField === 'email' && styles.inputFocused]}>
-                  <Text style={styles.fieldIcon}>✉</Text>
+                  <Image source={EMAIL_ICON} style={styles.fieldIconImage} resizeMode="contain" />
                   <TextInput
                     style={styles.input}
                     placeholder="you@example.com"
@@ -244,7 +248,7 @@ export default function LoginScreen({
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Password <Text style={styles.required}>*</Text></Text>
                 <View style={[styles.inputWrapper, focusedField === 'password' && styles.inputFocused]}>
-                  <Text style={styles.fieldIcon}>🔒</Text>
+                  <Image source={PASSWORD_ICON} style={styles.fieldIconImage} resizeMode="contain" />
                   <TextInput
                     style={styles.input}
                     placeholder="••••••••"
@@ -263,7 +267,11 @@ export default function LoginScreen({
                     onPress={() => setShowPassword(!showPassword)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.eyeIcon}>{showPassword ? '👁' : '👁‍🗨'}</Text>
+                    <Image
+                      source={showPassword ? EYE_ICON : EYE_OFF_ICON}
+                      style={styles.eyeIconImage}
+                      resizeMode="contain"
+                    />
                   </TouchableOpacity>
                 </View>
                 <TouchableOpacity style={styles.forgotLink} onPress={handleForgotPassword}>
@@ -403,15 +411,7 @@ const styles = StyleSheet.create({
   leaf: { position: 'absolute', width: 34, height: 20, borderTopLeftRadius: 20, borderBottomRightRadius: 20 },
   upperLeaf: { right: -3, top: 12, backgroundColor: '#94BD48', transform: [{ rotate: '85deg' }] },
   lowerLeaf: { right: 25, top: 29, backgroundColor: '#ADD353', transform: [{ rotate: '24deg' }] },
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 20,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    backgroundColor: Colors.mintPill,
-  },
-  badgeText: { fontSize: 14, fontWeight: '700', color: Colors.primary },
-  title: { fontSize: 38, fontWeight: '800', color: Colors.primary, marginTop: 12, marginBottom: 24 },
+  title: { fontSize: 38, fontWeight: '800', color: Colors.primary, marginTop: 0, marginBottom: 24 },
   registeredBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -476,10 +476,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   inputFocused: { borderColor: Colors.primary, borderWidth: 2 },
-  fieldIcon: {
-    fontSize: 15,
-    marginRight: 8,
-    color: Colors.primary,
+  fieldIconImage: {
+    width: 18,
+    height: 18,
+    marginRight: 10,
   },
   input: {
     flex: 1,
@@ -490,9 +490,9 @@ const styles = StyleSheet.create({
   eyeButton: {
     padding: 6,
   },
-  eyeIcon: {
-    fontSize: 16,
-    color: Colors.primary,
+  eyeIconImage: {
+    width: 20,
+    height: 20,
   },
   rememberRow: {
     flexDirection: 'row',

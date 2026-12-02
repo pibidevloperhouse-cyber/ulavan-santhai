@@ -2,9 +2,13 @@ import React from 'react';
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+
+const BUYER_PLAN_ICON = require('../../../assets/images/buyer-plan-icon.png');
+const SELLER_PLAN_ICON = require('../../../assets/images/seller-plan-icon.png');
 
 export default function PlansSection({ onNavigateToRegister }) {
   return (
@@ -23,7 +27,11 @@ export default function PlansSection({ onNavigateToRegister }) {
         <View style={[styles.planCard, styles.buyerCard]}>
           <View style={styles.planTop}>
             <View style={[styles.planIconWrapper, styles.buyerIconBg]}>
-              <Text style={styles.planIconText}>🛒</Text>
+              <Image
+                source={BUYER_PLAN_ICON}
+                style={styles.planIconImage}
+                resizeMode="contain"
+              />
             </View>
             <Text style={styles.planTitle}>Buyer access</Text>
           </View>
@@ -39,15 +47,6 @@ export default function PlansSection({ onNavigateToRegister }) {
 
           {/* Benefits */}
           <View style={styles.benefitsList}>
-            <View style={styles.benefitRow}>
-              <View style={[styles.checkCircle, styles.buyerCheck]}>
-                <Text style={styles.checkText}>✓</Text>
-              </View>
-              <Text style={styles.benefitText}>
-                You can select multiple classifications. A ₹365 fee applies to each selected classification.
-              </Text>
-            </View>
-
             <View style={styles.benefitRow}>
               <View style={[styles.checkCircle, styles.buyerCheck]}>
                 <Text style={styles.checkText}>✓</Text>
@@ -96,7 +95,11 @@ export default function PlansSection({ onNavigateToRegister }) {
         <View style={[styles.planCard, styles.sellerCard]}>
           <View style={styles.planTop}>
             <View style={[styles.planIconWrapper, styles.sellerIconBg]}>
-              <Text style={styles.planIconText}>🌱</Text>
+              <Image
+                source={SELLER_PLAN_ICON}
+                style={styles.planIconImage}
+                resizeMode="contain"
+              />
             </View>
             <Text style={styles.planTitle}>Seller plan</Text>
           </View>
@@ -182,13 +185,14 @@ export default function PlansSection({ onNavigateToRegister }) {
 const styles = StyleSheet.create({
   container: {
     backgroundColor: '#F5F5EB',
-    paddingHorizontal: 20,
-    paddingVertical: 40,
+    paddingHorizontal: 18,
+    paddingTop: 32,
+    paddingBottom: 18,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8DE',
   },
   header: {
-    marginBottom: 28,
+    marginBottom: 24,
     alignItems: 'center',
     textAlign: 'center',
   },
@@ -208,11 +212,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   plansStack: {
-    gap: 24,
-    marginBottom: 24,
+    gap: 20,
+    marginBottom: 12,
   },
   planCard: {
-    padding: 26,
+    padding: 20,
     borderRadius: 26,
     borderWidth: 1.5,
     shadowColor: '#174B35',
@@ -233,7 +237,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   planIconWrapper: {
     width: 48,
@@ -248,8 +252,9 @@ const styles = StyleSheet.create({
   sellerIconBg: {
     backgroundColor: '#174B35',
   },
-  planIconText: {
-    fontSize: 24,
+  planIconImage: {
+    width: 28,
+    height: 28,
   },
   planTitle: {
     fontSize: 25,
@@ -258,10 +263,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   planDesc: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14.5,
+    lineHeight: 20,
     color: '#526456',
-    marginBottom: 18,
+    marginBottom: 12,
   },
   sellerDesc: {
     color: '#294A28',
@@ -269,16 +274,16 @@ const styles = StyleSheet.create({
   priceRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginBottom: 18,
+    marginBottom: 14,
   },
   priceSymbol: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '800',
     color: '#174B35',
     marginRight: 4,
   },
   priceValue: {
-    fontSize: 48,
+    fontSize: 44,
     fontWeight: '900',
     color: '#174B35',
     letterSpacing: -1.5,
@@ -290,11 +295,11 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   benefitsList: {
-    gap: 14,
+    gap: 10,
     borderTopWidth: 1.5,
     borderTopColor: 'rgba(23, 75, 53, 0.16)',
-    paddingTop: 18,
-    marginBottom: 18,
+    paddingTop: 14,
+    marginBottom: 14,
   },
   benefitRow: {
     flexDirection: 'row',
@@ -325,18 +330,18 @@ const styles = StyleSheet.create({
     color: '#D0F447',
   },
   benefitText: {
-    fontSize: 15,
+    fontSize: 14.5,
     color: '#263329',
     flex: 1,
-    lineHeight: 21,
+    lineHeight: 20,
   },
   sellerBenefitText: {
     color: '#15220D',
   },
   extraBox: {
     borderRadius: 14,
-    padding: 16,
-    marginBottom: 20,
+    padding: 12,
+    marginBottom: 14,
   },
   buyerExtra: {
     backgroundColor: '#F3F6EF',
@@ -357,7 +362,7 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     backgroundColor: '#174B35',
-    paddingVertical: 16,
+    paddingVertical: 14,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -373,10 +378,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   plansNote: {
-    fontSize: 12.5,
-    lineHeight: 20,
+    fontSize: 9.5,
+    lineHeight: 13.5,
     color: '#68746A',
     textAlign: 'center',
-    paddingHorizontal: 10,
   },
 });

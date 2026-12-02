@@ -1,12 +1,19 @@
 import { buyerClassifications, sellerClassifications } from './classificationFields';
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BrandLogo } from '../components/landing/LandingNavbar';
 import BuyerCheckout from '../components/BuyerCheckout';
 import DocumentUploader from '../components/DocumentUploader';
 import { getBaseUrl } from '../config/api';
 import { getSessionCache } from '../services/authService';
 import { sellerForms, sellerPlan } from '../services/sellerOnboarding';
+
+const STEP_ICONS = [
+  require('../../assets/images/onboarding-step-1.png'),
+  require('../../assets/images/onboarding-step-2.png'),
+  require('../../assets/images/onboarding-step-3.png'),
+  require('../../assets/images/onboarding-step-4.png'),
+];
 
 const steps = ['Profile', 'Documents', 'Review', 'Payment'];
 const districts = [
@@ -28,7 +35,6 @@ const individualBuyerProofs = [
   ['PAN Card', 'Upload your PAN Card proof document.', 'PAN_CARD'],
 ];
 const benefits = [
-  'You can select multiple classifications. A ₹365 fee applies to each selected classification.',
   '100% Verified Buyer & Procurement Badge',
   'Direct phone & WhatsApp contact with farmers',
   'Direct access to farmer harvest produce listings',
@@ -183,51 +189,49 @@ function Detail({ label, value, icon }) {
   );
 }
 
-function getClassificationReviewRows({ isSeller, profile, sellerTypes = [], buyerTypes = [], fieldValues }) {
+function getClassificationReviewRows({ isSeller, profile, sellerTypes = [], fieldValues }) {
   const locationLabel = isSeller ? 'Farm / Unit Location' : 'Operating District';
   const locationValue = `${profile.district || 'Tamil Nadu'}, Tamil Nadu`;
   const addressParts = [profile.address, profile.city, profile.pinCode].filter(Boolean);
   const rows = [];
 
   if (!isSeller) {
-    const activeBuyerRoles = buyerTypes.length > 0 ? buyerTypes : [profile.buyerType];
-    for (const bt of activeBuyerRoles) {
-      if (bt === 'Individual') {
-        rows.push({ label: 'Account Category', value: 'Individual Direct Consumer', icon: 'user' });
-      } else if (bt === 'Business') {
-        rows.push({ label: 'Enterprise Name', value: fieldValues.businessName || '—', icon: 'building' });
-        rows.push({
-          label: 'GST Status',
-          value:
-            fieldValues.businessIsGst === 'Yes' && fieldValues.businessGstin
-              ? fieldValues.businessGstin
-              : 'Unregistered',
-          icon: 'shield',
-        });
-      } else if (bt === 'Manufacturer') {
-        rows.push({
-          label: 'Company & Sector',
-          value: [fieldValues.mfgCompanyName, fieldValues.mfgCategory].filter(Boolean).join(' • ') || '—',
-          icon: 'building',
-        });
-      } else if (bt === 'Reseller') {
-        rows.push({
-          label: 'Mandi Shop / Stall',
-          value: [fieldValues.resellerShopName, fieldValues.resellerType].filter(Boolean).join(' • ') || '—',
-          icon: 'building',
-        });
-      } else {
-        rows.push({
-          label: 'Organization',
-          value: [fieldValues.otherOrgName, fieldValues.otherCategory].filter(Boolean).join(' • ') || '—',
-          icon: 'building',
-        });
-        rows.push({
-          label: 'Buying Purpose',
-          value: fieldValues.otherPurpose || '—',
-          icon: 'doc',
-        });
-      }
+    const bt = profile.buyerType;
+    if (bt === 'Individual') {
+      rows.push({ label: 'Account Category', value: 'Individual Direct Consumer', icon: 'user' });
+    } else if (bt === 'Business') {
+      rows.push({ label: 'Enterprise Name', value: fieldValues.businessName || '—', icon: 'building' });
+      rows.push({
+        label: 'GST Status',
+        value:
+          fieldValues.businessIsGst === 'Yes' && fieldValues.businessGstin
+            ? fieldValues.businessGstin
+            : 'Unregistered',
+        icon: 'shield',
+      });
+    } else if (bt === 'Manufacturer') {
+      rows.push({
+        label: 'Company & Sector',
+        value: [fieldValues.mfgCompanyName, fieldValues.mfgCategory].filter(Boolean).join(' • ') || '—',
+        icon: 'building',
+      });
+    } else if (bt === 'Reseller') {
+      rows.push({
+        label: 'Mandi Shop / Stall',
+        value: [fieldValues.resellerShopName, fieldValues.resellerType].filter(Boolean).join(' • ') || '—',
+        icon: 'building',
+      });
+    } else {
+      rows.push({
+        label: 'Organization',
+        value: [fieldValues.otherOrgName, fieldValues.otherCategory].filter(Boolean).join(' • ') || '—',
+        icon: 'building',
+      });
+      rows.push({
+        label: 'Buying Purpose',
+        value: fieldValues.otherPurpose || '—',
+        icon: 'doc',
+      });
     }
   } else {
     const activeRoles = sellerTypes.length > 0 ? sellerTypes : [profile.sellerType];
@@ -343,7 +347,6 @@ export default function BuyerOnboarding({
     pinCode: '',
   });
   const [sellerTypes, setSellerTypes] = useState(['Farmer']);
-  const [buyerTypes, setBuyerTypes] = useState(['Individual']);
   const [showMultiRoleModal, setShowMultiRoleModal] = useState(false);
   const [answers, setAnswers] = useState({});
   const [files, setFiles] = useState({});
@@ -359,7 +362,7 @@ export default function BuyerOnboarding({
 
   const activeToken = token || getSessionCache()?.token || null;
   const isUploadingAny = Object.keys(uploadingDocs).length > 0;
-  const selectedRoles = isSeller ? sellerTypes : buyerTypes;
+  const selectedRoles = isSeller ? sellerTypes : [profile.buyerType];
   const roleOptions = isSeller ? Object.keys(sellerForms) : types;
   const roleSchemas = isSeller ? sellerClassifications : buyerClassifications;
   const activeRoleForms = selectedRoles
@@ -374,30 +377,22 @@ export default function BuyerOnboarding({
   ]));
   const selectedField = visibleFields.find(field => field.key === selector);
   const options = selectedField?.options || (selector === 'district' ? districts : roleOptions);
+  const isIndividualBuyer = !isSeller && profile.buyerType === 'Individual';
   const hasBuyerGst =
     !isSeller &&
-    ((buyerTypes.includes('Business') && answers.businessIsGst === 'Yes') ||
-      (buyerTypes.includes('Manufacturer') && answers.mfgIsGst === 'Yes'));
-
-  const buyerProofsMap = new Map();
-  if (!isSeller) {
-    for (const bt of buyerTypes) {
-      const formProofs = bt === 'Individual' ? individualBuyerProofs : proofs;
-      for (const proof of formProofs) {
-        const key = proof[2] || proof[0];
-        if (!buyerProofsMap.has(key)) {
-          buyerProofsMap.set(key, proof);
-        }
-      }
-    }
-    if (hasBuyerGst && !buyerProofsMap.has('GST_CERTIFICATE')) {
-      buyerProofsMap.set('GST_CERTIFICATE', [
-        'GST Registration Certificate (Form REG-06)',
-        'Upload valid GST registration certificate for your business.',
-        'GST_CERTIFICATE',
-      ]);
-    }
-  }
+    (answers.businessIsGst === 'Yes' || answers.mfgIsGst === 'Yes');
+  const buyerProofs = isIndividualBuyer
+    ? individualBuyerProofs
+    : hasBuyerGst
+      ? [
+          ...proofs,
+          [
+            'GST Registration Certificate (Form REG-06)',
+            'Upload valid GST registration certificate for your business.',
+            'GST_CERTIFICATE',
+          ],
+        ]
+      : proofs;
 
   const sellerProofsMap = new Map();
   if (isSeller) {
@@ -418,8 +413,8 @@ export default function BuyerOnboarding({
       }
     }
   }
-  const activeProofs = isSeller ? Array.from(sellerProofsMap.values()) : Array.from(buyerProofsMap.values());
-  const roleCount = selectedRoles.length;
+  const activeProofs = isSeller ? Array.from(sellerProofsMap.values()) : buyerProofs;
+  const roleCount = isSeller ? sellerTypes.length : 1;
   const totalAmount = roleCount * 365;
   const planName = isSeller ? sellerPlan.name : titles[3];
   const classification = isSeller ? 'Seller Classification' : 'Buyer Classification';
@@ -454,15 +449,13 @@ export default function BuyerOnboarding({
     setError('');
   }
 
-  function handleRoleTap(role) {
-    const setRoles = isSeller ? setSellerTypes : setBuyerTypes;
-    const profileKey = isSeller ? 'sellerType' : 'buyerType';
-    const isAlreadySelected = selectedRoles.includes(role);
+  function handleSellerRoleTap(role) {
+    const isAlreadySelected = sellerTypes.includes(role);
     if (isAlreadySelected) {
-      if (selectedRoles.length > 1) {
-        const nextRoles = selectedRoles.filter(r => r !== role);
-        setRoles(nextRoles);
-        setProfile(previous => ({ ...previous, [profileKey]: nextRoles[0] }));
+      if (sellerTypes.length > 1) {
+        const nextRoles = sellerTypes.filter(r => r !== role);
+        setSellerTypes(nextRoles);
+        setProfile(previous => ({ ...previous, sellerType: nextRoles[0] }));
         setCertified(false);
         setError('');
         return;
@@ -472,9 +465,9 @@ export default function BuyerOnboarding({
       return;
     }
 
-    const nextRoles = [...selectedRoles, role];
-    setRoles(nextRoles);
-    setProfile(previous => ({ ...previous, [profileKey]: nextRoles[0] }));
+    const nextRoles = [...sellerTypes, role];
+    setSellerTypes(nextRoles);
+    setProfile(previous => ({ ...previous, sellerType: nextRoles[0] }));
     setCertified(false);
     setError('');
     setShowMultiRoleModal(true);
@@ -577,9 +570,6 @@ export default function BuyerOnboarding({
           const { sellerType, ...buyerProfile } = profile;
           await post('onboarding/buyer', {
             ...buyerProfile,
-            buyerType: buyerTypes[0] || profile.buyerType,
-            buyerTypes,
-            roleCount,
             ...fieldValues,
             userName: user?.name || profile.name,
             documents: Object.values(files).map(file => file.documentId).filter(Boolean),
@@ -614,6 +604,35 @@ export default function BuyerOnboarding({
   function verify(proof) {
     setOrder(null);
     setReceipt(proof);
+    const cache = getSessionCache();
+    const completionData = isSeller
+      ? {
+          sellerOnboarded: true,
+          sellerPaid: true,
+          latestPayment: proof,
+          sellerTypes,
+          sellerData: {
+            ...(cache?.user?.sellerData || {}),
+            ...(user?.sellerData || {}),
+            sellerType: sellerTypes[0] || profile.sellerType,
+            sellerTypes,
+            roleCount,
+            totalAmount,
+            district: profile.district,
+            village: profile.city,
+            farmAddress: profile.address,
+            pinCode: profile.pinCode,
+            ...fieldValues,
+          },
+        }
+      : {
+          buyerOnboarded: true,
+          buyerPaid: true,
+          latestPayment: proof,
+        };
+    if (cache?.user) {
+      cache.user = { ...cache.user, ...completionData };
+    }
     run(async () => {
       try {
         if (activeToken) {
@@ -694,7 +713,7 @@ export default function BuyerOnboarding({
           {/* Heading Section */}
           <View style={s.intro}>
             <View style={s.icon}>
-              <ReviewIcon name={['user', 'doc', 'user', 'card'][step]} color="#FFFFFF" />
+              <Image source={STEP_ICONS[step]} style={s.stepHeaderIcon} resizeMode="contain" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.title}>{heading[step]}</Text>
@@ -735,35 +754,44 @@ export default function BuyerOnboarding({
                 </View>
               )}
 
-              <View style={s.field}>
-                <View style={s.multiHeaderRow}>
-                  <Text style={s.label}>
-                    {classification}
-                    <Text style={s.req}> *</Text>
-                  </Text>
-                  <View style={s.multiHintPill}>
-                    <Text style={s.multiHintText}>ⓘ You can select multiple roles that apply to you</Text>
+              {isSeller ? (
+                <View style={s.field}>
+                  <View style={s.multiHeaderRow}>
+                    <Text style={s.label}>
+                      {classification}
+                      <Text style={s.req}> *</Text>
+                    </Text>
+                    <View style={s.multiHintPill}>
+                      <Text style={s.multiHintText}>ⓘ You can select multiple roles that apply to you</Text>
+                    </View>
+                  </View>
+                  <View style={s.roleGrid}>
+                    {roleOptions.map(role => {
+                      const active = selectedRoles.includes(role);
+                      return (
+                        <Pressable
+                          key={role}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: active }}
+                          style={[s.roleChip, active && s.roleChipActive]}
+                          onPress={() => handleSellerRoleTap(role)}
+                        >
+                          <Text style={[s.roleChipText, active && s.roleChipTextActive]}>
+                            {active ? `✓ ${role}` : role}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 </View>
-                <View style={s.roleGrid}>
-                  {roleOptions.map(role => {
-                    const active = selectedRoles.includes(role);
-                    return (
-                      <Pressable
-                        key={role}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: active }}
-                        style={[s.roleChip, active && s.roleChipActive]}
-                        onPress={() => handleRoleTap(role)}
-                      >
-                        <Text style={[s.roleChipText, active && s.roleChipTextActive]}>
-                          {active ? `✓ ${role}` : role}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              ) : (
+                <Field
+                  label={classification}
+                  value={profile.buyerType}
+                  required
+                  select={() => setSelector('buyerType')}
+                />
+              )}
 
               {activeRoleForms.map(({ role, config }) => {
                 const panelFields = (config.fields || []).filter(field => !field.when || answers[field.when] === 'Yes');
@@ -903,7 +931,7 @@ export default function BuyerOnboarding({
                   </View>
                 </View>
 
-                {getClassificationReviewRows({ isSeller, profile, sellerTypes, buyerTypes, fieldValues }).map((row, index) => (
+                {getClassificationReviewRows({ isSeller, profile, sellerTypes, fieldValues }).map((row, index) => (
                   <Detail key={`${row.label}-${index}`} label={row.label} value={row.value} icon={row.icon} />
                 ))}
               </View>
@@ -953,12 +981,37 @@ export default function BuyerOnboarding({
                 </View>
                 <Detail label="Invoice ID" value={receipt.razorpay_payment_id || 'INV-' + Date.now()} />
                 <Detail label="Plan" value={isSeller ? sellerPlan.name : 'Buyer Verified Plan'} />
-                <Detail label={isSeller ? 'Seller Roles' : 'Buyer Roles'} value={selectedRoles.join(', ')} />
+                {isSeller && <Detail label="Seller Roles" value={sellerTypes.join(', ')} />}
                 <Detail label="Amount Paid" value={`₹${totalAmount}.00`} />
                 <Detail label="Status" value="Verified & Active" />
 
                 <View style={{ marginTop: 24, gap: 10 }}>
-                  <Action onPress={onComplete}>
+                  <Action
+                    onPress={() =>
+                      onComplete?.(
+                        isSeller
+                          ? {
+                              sellerOnboarded: true,
+                              sellerPaid: true,
+                              latestPayment: receipt,
+                              sellerTypes,
+                              sellerData: {
+                                ...(user?.sellerData || {}),
+                                sellerType: sellerTypes[0] || profile.sellerType,
+                                sellerTypes,
+                                roleCount,
+                                totalAmount,
+                                district: profile.district,
+                                village: profile.city,
+                                farmAddress: profile.address,
+                                pinCode: profile.pinCode,
+                                ...fieldValues,
+                              },
+                            }
+                          : { buyerOnboarded: true, buyerPaid: true, latestPayment: receipt }
+                      )
+                    }
+                  >
                     Open Workspace Dashboard →
                   </Action>
                   <Action secondary onPress={onChangeRole}>
@@ -974,7 +1027,7 @@ export default function BuyerOnboarding({
                     <Text style={s.price}>₹{totalAmount}</Text>
                   </View>
                   <Text style={[s.muted, { textAlign: 'right' }]}>
-                    {roleCount > 1 ? `/ Year (${roleCount} roles × ₹365)` : '/ Year (₹1.00/day)'}
+                    {isSeller && roleCount > 1 ? `/ Year (${roleCount} roles × ₹365)` : '/ Year (₹1.00/day)'}
                   </Text>
                   <Text style={s.planTitle}>
                     {isSeller ? sellerPlan.title : 'Verified Buyer Platform Access'}
@@ -996,7 +1049,7 @@ export default function BuyerOnboarding({
                   <Text style={s.cardTitle}>Payment Summary</Text>
                   <View style={s.summary}>
                     <Text style={s.muted}>
-                      {roleCount > 1 ? `${isSeller ? 'Seller' : 'Buyer'} Roles (${roleCount} × ₹365)` : 'Annual Membership (365 Days)'}
+                      {isSeller && roleCount > 1 ? `Seller Roles (${roleCount} × ₹365)` : 'Annual Membership (365 Days)'}
                     </Text>
                     <Text style={s.label}>₹{totalAmount}</Text>
                   </View>
@@ -1073,10 +1126,10 @@ export default function BuyerOnboarding({
         </View>
       </Modal>
 
-      {/* Multiple Roles Info Modal */}
+      {/* Multiple Seller Roles Info Modal */}
       <Modal
         transparent
-        visible={showMultiRoleModal}
+        visible={isSeller && showMultiRoleModal}
         animationType="fade"
         onRequestClose={() => setShowMultiRoleModal(false)}
       >
@@ -1089,12 +1142,12 @@ export default function BuyerOnboarding({
             <Text style={s.multiModalSubtitle}>
               You can select{' '}
               <Text style={s.multiModalSubtitleBold}>one or more</Text>{' '}
-              {isSeller ? 'Seller Classifications' : 'Buyer Classifications'} that match your business.
+              Seller Classifications that match your business.
             </Text>
             <View style={s.multiModalPriceBox}>
               <Text style={s.multiModalPriceText}>₹365 per role / month</Text>
               <Text style={s.multiModalPriceSub}>
-                {roleCount} {roleCount === 1 ? 'role' : 'roles'} selected • Total: ₹{totalAmount} / month
+                {sellerTypes.length} {sellerTypes.length === 1 ? 'role' : 'roles'} selected • Total: ₹{totalAmount} / month
               </Text>
             </View>
             <Pressable
@@ -1239,6 +1292,10 @@ const s = StyleSheet.create({
     backgroundColor: green,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  stepHeaderIcon: {
+    width: 24,
+    height: 24,
   },
   iconText: {
     color: 'white',
