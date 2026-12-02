@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  TextInput,
   Modal,
   Platform,
   Pressable,
@@ -395,6 +397,7 @@ export function SellerDrawerModal({
   notificationCount = 0,
   onClose,
   onSelectScreen,
+  onSwitchRole,
   onLogout,
 }) {
   const navGroups = [
@@ -409,18 +412,33 @@ export function SellerDrawerModal({
     {
       label: 'ACCOUNT',
       items: [
-        { key: 'subscription', name: 'Subscription & billing', icon: 'card' },
+        { key: 'subscription', name: 'Subscription', icon: 'lock' },
+        { key: 'billing', name: 'Billing', icon: 'card' },
         { key: 'notifications', name: 'Notifications', icon: 'bell', badge: notificationCount },
-        { key: 'profile', name: 'Profile & settings', icon: 'user' },
+        { key: 'profile', name: 'Profile', icon: 'user' },
+        { key: 'settings', name: 'Settings', icon: 'settings' },
       ],
     },
   ];
 
   if (!visible) return null;
 
+  const roleSubtitle = String(sellerType || 'Seller')
+    .toLowerCase()
+    .includes('account')
+    ? sellerType
+    : `${sellerType} Account`;
+
   return (
-    <View style={st.drawerBackdrop}>
-      <View style={st.drawerPanel}>
+    <Modal
+      transparent
+      visible={visible}
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={st.drawerBackdrop}>
+        <View style={st.drawerPanel}>
         {/* Header */}
         <View style={st.drawerHead}>
           <View style={st.drawerBrandRow}>
@@ -502,6 +520,20 @@ export function SellerDrawerModal({
 
         {/* Seller Footer Card */}
         <View style={st.drawerFooter}>
+          {onSwitchRole && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={st.switchRoleDrawerBtn}
+              onPress={() => {
+                onClose();
+                onSwitchRole();
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={st.switchRoleDrawerText}>🛒 Buyer Portal / Switch Role</Text>
+              <Text style={st.switchRoleDrawerText}>›</Text>
+            </TouchableOpacity>
+          )}
           <View style={st.drawerFooterCard}>
             <View style={st.drawerFooterAvatar}>
               <Text style={st.drawerFooterAvatarText}>{initials || 'S'}</Text>
@@ -511,7 +543,7 @@ export function SellerDrawerModal({
                 {sellerName}
               </Text>
               <Text style={st.drawerFooterRole} numberOfLines={1}>
-                {sellerType} Account
+                {roleSubtitle}
               </Text>
             </View>
             <TouchableOpacity
@@ -530,7 +562,8 @@ export function SellerDrawerModal({
       </View>
 
       <Pressable style={{ flex: 1 }} onPress={onClose} />
-    </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -541,7 +574,39 @@ export function OptionPickerModal({
   selectedValue,
   onSelect,
   onClose,
+  searchable = false,
+  searchPlaceholder = 'Search...',
+  loading = false,
+  error = '',
+  emptyText = 'No options available.',
+  onRetry,
 }) {
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!visible) setQuery('');
+  }, [visible]);
+
+  const normalizedOptions = useMemo(
+    () =>
+      (Array.isArray(options) ? options : []).map((opt) =>
+        typeof opt === 'string' ? { value: opt, label: opt } : opt
+      ),
+    [options]
+  );
+
+  const filteredOptions = useMemo(() => {
+    if (!searchable) return normalizedOptions;
+    const q = query.trim().toLowerCase();
+    if (!q) return normalizedOptions;
+    return normalizedOptions.filter(
+      (item) =>
+        String(item.label || '').toLowerCase().includes(q) ||
+        String(item.value || '').toLowerCase().includes(q) ||
+        String(item.subtitle || '').toLowerCase().includes(q)
+    );
+  }, [normalizedOptions, searchable, query]);
+
   return (
     <Modal
       transparent
@@ -559,31 +624,82 @@ export function OptionPickerModal({
               <Text style={st.modalCloseText}>✕</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView style={{ maxHeight: 360 }}>
-            {options.map((opt, idx) => {
-              const item = typeof opt === 'string' ? { value: opt, label: opt } : opt;
-              const active = item.value === selectedValue;
-              return (
-                <TouchableOpacity
-                  key={`${item.value}-${idx}`}
-                  style={[st.modalOption, active && st.modalOptionActive]}
-                  onPress={() => {
-                    onSelect(item);
-                  }}
-                >
-                  <Text
-                    style={[
-                      st.modalOptionText,
-                      active && st.modalOptionTextActive,
-                      item.locked && { color: '#64748B' },
-                    ]}
-                  >
-                    {item.locked ? `🔒 ${item.label} (Pay ₹365 to unlock)` : item.label}
-                  </Text>
-                  {active && !item.locked && <Text style={st.modalCheck}>✓</Text>}
+
+          {searchable && (
+            <View style={st.modalSearchBox}>
+              <TextInput
+                style={st.modalSearchInput}
+                placeholder={searchPlaceholder}
+                placeholderTextColor="#9CA3AF"
+                value={query}
+                onChangeText={setQuery}
+                autoCorrect={false}
+              />
+            </View>
+          )}
+
+          {loading && normalizedOptions.length === 0 && (
+            <View style={st.modalStatusRow}>
+              <ActivityIndicator size="small" color={SELLER_DARK_GREEN} />
+              <Text style={st.modalStatusText}>Loading latest options...</Text>
+            </View>
+          )}
+
+          {!!error && (
+            <View style={st.modalErrorBox}>
+              <Text style={st.modalErrorText}>{error}</Text>
+              {typeof onRetry === 'function' && (
+                <TouchableOpacity style={st.modalRetryBtn} onPress={onRetry}>
+                  <Text style={st.modalRetryBtnText}>↻ Retry</Text>
                 </TouchableOpacity>
-              );
-            })}
+              )}
+            </View>
+          )}
+
+          <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+            {!loading && filteredOptions.length === 0 ? (
+              <View style={st.modalEmptyWrap}>
+                <Text style={st.modalEmptyText}>
+                  {query.trim() ? 'No matching options found.' : emptyText}
+                </Text>
+                {typeof onRetry === 'function' && !query.trim() && (
+                  <TouchableOpacity style={st.modalRetryBtn} onPress={onRetry}>
+                    <Text style={st.modalRetryBtnText}>↻ Refresh from Server</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : (
+              filteredOptions.map((item, idx) => {
+                const active = item.value === selectedValue;
+                return (
+                  <TouchableOpacity
+                    key={`${item.value}-${idx}`}
+                    style={[st.modalOption, active && st.modalOptionActive]}
+                    onPress={() => {
+                      onSelect(item);
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          st.modalOptionText,
+                          active && st.modalOptionTextActive,
+                          item.locked && { color: '#64748B' },
+                        ]}
+                      >
+                        {item.locked ? `🔒 ${item.label} (Pay ₹365 to unlock)` : item.label}
+                      </Text>
+                      {!!item.subtitle && (
+                        <Text style={st.modalOptionSub} numberOfLines={1}>
+                          {item.subtitle}
+                        </Text>
+                      )}
+                    </View>
+                    {active && !item.locked && <Text style={st.modalCheck}>✓</Text>}
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </ScrollView>
         </View>
       </View>
@@ -924,9 +1040,7 @@ const st = StyleSheet.create({
   popoverFootText: { fontSize: 12, fontWeight: '700', color: SELLER_GREEN },
 
   drawerBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 100,
-    elevation: 24,
+    flex: 1,
     flexDirection: 'row',
     backgroundColor: 'rgba(0, 0, 0, 0.42)',
   },
@@ -935,6 +1049,8 @@ const st = StyleSheet.create({
     maxWidth: 300,
     backgroundColor: '#FFFFFF',
     height: '100%',
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 44,
+    paddingBottom: Platform.OS === 'android' ? 16 : 24,
     borderRightWidth: 1,
     borderRightColor: 'rgba(11, 60, 38, 0.1)',
   },
@@ -1010,6 +1126,23 @@ const st = StyleSheet.create({
     paddingBottom: Platform.OS === 'android' ? 28 : 14,
     borderTopWidth: 1,
     borderTopColor: SELLER_CREAM,
+    gap: 8,
+  },
+  switchRoleDrawerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#ECF9C4',
+    borderWidth: 1,
+    borderColor: '#C5E37A',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  switchRoleDrawerText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: SELLER_DARK_GREEN,
   },
   drawerFooterCard: {
     flexDirection: 'row',
@@ -1078,8 +1211,58 @@ const st = StyleSheet.create({
     borderRadius: 8,
   },
   modalOptionActive: { backgroundColor: '#EAF5EC' },
-  modalOptionText: { fontSize: 13.5, fontWeight: '600', color: '#1F2922', flex: 1 },
+  modalOptionText: { fontSize: 13.5, fontWeight: '600', color: '#1F2922' },
   modalOptionTextActive: { color: SELLER_GREEN, fontWeight: '800' },
+  modalOptionSub: { fontSize: 11.5, color: '#6B7280', marginTop: 2 },
   modalCheck: { fontSize: 14, fontWeight: '800', color: SELLER_GREEN, marginLeft: 8 },
+  modalSearchBox: {
+    borderWidth: 1,
+    borderColor: '#D6D9CE',
+    borderRadius: 10,
+    backgroundColor: '#FAF9F5',
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  modalSearchInput: {
+    height: 38,
+    fontSize: 13.5,
+    color: '#1F2922',
+  },
+  modalStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+  },
+  modalStatusText: { fontSize: 12.5, color: '#4B5563', fontWeight: '600' },
+  modalErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  modalErrorText: { flex: 1, fontSize: 12, color: '#B91C1C', fontWeight: '600' },
+  modalRetryBtn: {
+    backgroundColor: SELLER_DARK_GREEN,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  modalRetryBtnText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
+  modalEmptyWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+    gap: 10,
+  },
+  modalEmptyText: { fontSize: 13, color: '#6B7280', textAlign: 'center' },
 });
 

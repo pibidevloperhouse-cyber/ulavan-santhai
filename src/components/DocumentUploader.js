@@ -196,7 +196,7 @@ export default function DocumentUploader({
         setUploadProgress(0);
         progressAnim.setValue(0);
         onUploadEnd?.(documentType);
-        onUploadSuccess({
+        onUploadSuccess?.({
           documentId: uploadResult.documentId,
           documentType,
           fileName: uploadResult.fileName || fileName,

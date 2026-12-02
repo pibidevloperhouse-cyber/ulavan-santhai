@@ -1,27 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View,
-  Text,
+  AppState,
   Image,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  StatusBar,
   Platform,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import Colors from '../theme/colors';
 import { BrandLogo } from '../components/landing/LandingNavbar';
 import { fetchLiveUser, getSessionCache } from '../services/authService';
+import { resolveRoleApproval } from '../services/approvalStatus';
 
 /**
  * Ulavan Santhai / Ulavan Mart - Get Started / Marketplace Role Selection Screen
  * Mobile Adaptation of frontend `app/get-started/page.js`
- *
- * Visually & functionally matches the web experience:
- * - Brand header with Ulavan Mart leaf logo, Home & Logout buttons
- * - Two-line centered welcome heading & subtitle
- * - 'CHOOSE YOUR MARKETPLACE ROLE' pill below subtitle
- * - Clean Buyer & Seller cards with 4-step action buttons
  */
 export default function GetStartedScreen({
   user: initialUser = null,
@@ -31,41 +28,58 @@ export default function GetStartedScreen({
   onNavigateToRegister,
   onSelectRole,
   onNavigateToOnboarding,
+  onUserUpdated,
   onLogout,
 }) {
   const [liveUser, setLiveUser] = useState(null);
+  const [approvalNotice, setApprovalNotice] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Query GET /api/v1/user/me live from Express backend on mount
-  useEffect(() => {
-    let isMounted = true;
+  const syncLiveStatus = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setRefreshing(true);
+    try {
+      const session = getSessionCache();
+      const activeToken = token || session?.token;
+      if (!activeToken) return null;
 
-    async function syncLiveStatus() {
-      try {
-        const session = getSessionCache();
-        const activeToken = token || session?.token;
-        if (!activeToken) return;
-
-        const result = await fetchLiveUser(activeToken);
-        if (isMounted && result.success && result.data) {
-          setLiveUser(result.data);
-        }
-      } catch (err) {
-        console.warn('[GetStarted] Live status check skipped, using session state:', err.message);
+      const result = await fetchLiveUser(activeToken);
+      if (result.success && result.data) {
+        setLiveUser(result.data);
+        onUserUpdated?.(result.data);
+        return result.data;
       }
+      return null;
+    } catch (err) {
+      console.warn('[GetStarted] Live status check skipped, using session state:', err.message);
+      return null;
+    } finally {
+      if (showSpinner) setRefreshing(false);
     }
+  }, [token, onUserUpdated]);
 
-    syncLiveStatus();
+  // Query GET /api/v1/user/me live on mount and whenever app returns to foreground
+  useEffect(() => {
+    syncLiveStatus(false);
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        syncLiveStatus(false);
+      }
+    });
 
     return () => {
-      isMounted = false;
+      sub?.remove?.();
     };
-  }, [token]);
+  }, [syncLiveStatus]);
 
   // Priority order: liveUser from backend > initialUser prop > session cache user
   const sessionUser = initialUser || getSessionCache().user;
-  const activeUser = liveUser || sessionUser;
-  const isSellerOnboarded = Boolean(activeUser?.sellerOnboarded || activeUser?.sellerPaid);
-  const isBuyerOnboarded = Boolean(activeUser?.buyerOnboarded || activeUser?.buyerPaid);
+  const activeUser = {
+    ...(sessionUser || {}),
+    ...(liveUser || {}),
+  };
+  const buyerApproval = resolveRoleApproval(activeUser, 'buyer');
+  const sellerApproval = resolveRoleApproval(activeUser, 'seller');
 
   const userName =
     liveUser?.name ||
@@ -73,39 +87,41 @@ export default function GetStartedScreen({
       ? sessionUser.name
       : '');
 
-  // Role Selection Redirection Handler (matches frontend handleSelectRole)
+  // Role Selection Redirection Handler (matches frontend handleSelectRole & approval gating)
   const handleSelectRole = (role) => {
+    setApprovalNotice('');
     try {
-      const activeSessionUser = sessionUser || {};
-      const roleCapitalized = role === 'buyer' ? 'Buyer' : 'Seller';
-      activeSessionUser.activeRole = role;
-      activeSessionUser.role = roleCapitalized;
+      const targetApproval = role === 'buyer' ? buyerApproval : sellerApproval;
 
-      if (role === 'seller') {
-        if (isSellerOnboarded && onSelectRole) {
-          onSelectRole('seller', activeUser);
-        } else if (onNavigateToOnboarding) {
-          onNavigateToOnboarding('seller', 1);
+      if (!targetApproval.onboarded) {
+        if (onNavigateToOnboarding) {
+          onNavigateToOnboarding(role, 1);
         } else if (onNavigateToRegister) {
-          onNavigateToRegister('SELLER');
+          onNavigateToRegister(role.toUpperCase());
         } else if (onSelectRole) {
-          onSelectRole('seller');
+          onSelectRole(role, activeUser);
         }
         return;
       }
 
-      if (role === 'buyer') {
-        if (onNavigateToOnboarding) {
-          onNavigateToOnboarding('buyer', 1);
-        } else if (onNavigateToRegister) {
-          onNavigateToRegister('BUYER');
-        } else if (onSelectRole) {
-          onSelectRole('buyer');
-        }
+      if (targetApproval.blocked) {
+        setApprovalNotice(targetApproval.noticeMessage);
         return;
+      }
+
+      const roleCapitalized = role === 'buyer' ? 'Buyer' : 'Seller';
+      const updatedUser = {
+        ...activeUser,
+        activeRole: role,
+        role: roleCapitalized,
+      };
+      if (onSelectRole) {
+        onSelectRole(role, updatedUser);
       }
     } catch (err) {
-      if (onNavigateToRegister) {
+      if (onNavigateToOnboarding) {
+        onNavigateToOnboarding(role, 1);
+      } else if (onNavigateToRegister) {
         onNavigateToRegister(role.toUpperCase());
       }
     }
@@ -118,7 +134,7 @@ export default function GetStartedScreen({
       tagline:
         'For commercial traders, retailers, restaurants, food processors, and wholesale buyers.',
       badge: 'SOURCING & PROCUREMENT',
-      isOnboarded: isBuyerOnboarded,
+      approval: buyerApproval,
       image: require('../../assets/images/get-started/buyer-wholesale.jpg'),
       alt: 'Wholesale APMC agriculture mandi with buyers inspecting crates of fresh produce',
       benefits: [
@@ -126,8 +142,6 @@ export default function GetStartedScreen({
         'Discover direct farm producers.',
         'Connect directly with suppliers.',
       ],
-      buttonText: 'Complete Buyer Form (4 Steps)',
-      buttonBg: '#174B35',
     },
     {
       role: 'seller',
@@ -135,7 +149,7 @@ export default function GetStartedScreen({
       tagline:
         'For farmers, FPOs, organic producers, plantation growers, and agri-processors.',
       badge: 'PRODUCERS & FARMERS',
-      isOnboarded: isSellerOnboarded,
+      approval: sellerApproval,
       image: require('../../assets/images/get-started/seller-farmer.jpg'),
       alt: 'Smiling Indian farmer in paddy field holding freshly harvested crops',
       benefits: [
@@ -144,8 +158,6 @@ export default function GetStartedScreen({
         'Connect directly with bulk verified buyers.',
         'Receive direct farm-gate payments.',
       ],
-      buttonText: isSellerOnboarded ? 'Open Seller Dashboard' : 'Complete Seller Form (4 Steps)',
-      buttonBg: '#174B35',
     },
   ];
 
@@ -191,6 +203,9 @@ export default function GetStartedScreen({
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => syncLiveStatus(true)} />
+        }
       >
         {/* Page Title & Subtitle Section */}
         <View style={styles.titleSection}>
@@ -212,12 +227,40 @@ export default function GetStartedScreen({
           </Text>
 
           {/* Role Pill placed BELOW the subtitle */}
-          <View style={styles.stepBadge}>
-            <View style={styles.stepBadgeDot} />
-            <Text style={styles.stepBadgeText}>
-              CHOOSE YOUR MARKETPLACE ROLE
-            </Text>
+          <View style={styles.stepBadgeRow}>
+            <View style={styles.stepBadge}>
+              <View style={styles.stepBadgeDot} />
+              <Text style={styles.stepBadgeText}>
+                CHOOSE YOUR MARKETPLACE ROLE
+              </Text>
+            </View>
+            {(buyerApproval.blocked || sellerApproval.blocked) ? (
+              <TouchableOpacity
+                style={styles.refreshStatusPill}
+                onPress={() => syncLiveStatus(true)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.refreshStatusText}>
+                  {refreshing ? 'Checking...' : '↻ Refresh Status'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
+
+          {approvalNotice ? (
+            <View style={styles.approvalNoticeCard}>
+              <Text style={styles.approvalNoticeText}>{approvalNotice}</Text>
+              <TouchableOpacity
+                onPress={() => syncLiveStatus(true)}
+                style={styles.approvalNoticeAction}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.approvalNoticeActionText}>
+                  {refreshing ? 'Checking Admin status...' : '↻ Check Admin Approval Status'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
 
         {/* 2 Large Image Cards Stack: Buyer and Seller */}
@@ -237,6 +280,20 @@ export default function GetStartedScreen({
                     resizeMode="cover"
                   />
                   <View style={styles.imageOverlayGradient} />
+
+                  {/* Top-Right Status Badge matching web screenshot */}
+                  <View
+                    style={[
+                      styles.imageTopBadge,
+                      { backgroundColor: card.approval.badgeBg },
+                    ]}
+                  >
+                    {card.approval.onboarded ? <View style={styles.activePlanDot} /> : null}
+                    <Text style={styles.activePlanText} numberOfLines={1}>
+                      {card.approval.badgeText}
+                    </Text>
+                  </View>
+
                   <View style={styles.imageCaption}>
                     <Text style={styles.cardCategoryBadge}>{card.badge}</Text>
                     <Text style={styles.cardMainTitle}>{card.title}</Text>
@@ -245,12 +302,6 @@ export default function GetStartedScreen({
 
                 {/* Content Body */}
                 <View style={styles.cardBody}>
-                  {card.isOnboarded && (
-                    <View style={styles.activePlanPill}>
-                      <View style={styles.activePlanDot} />
-                      <Text style={styles.activePlanText}>Verified Plan Active</Text>
-                    </View>
-                  )}
                   <Text style={styles.cardTagline}>{card.tagline}</Text>
 
                   {/* Benefits List */}
@@ -268,12 +319,15 @@ export default function GetStartedScreen({
                   {/* Action Button */}
                   <View style={styles.actionSection}>
                     <TouchableOpacity
-                      style={[styles.primaryActionBtn, { backgroundColor: card.buttonBg }]}
+                      style={[
+                        styles.primaryActionBtn,
+                        { backgroundColor: card.approval.buttonBg },
+                      ]}
                       onPress={() => handleSelectRole(card.role)}
                       activeOpacity={0.85}
                     >
                       <Text style={styles.primaryActionBtnText}>
-                        {card.buttonText}
+                        {card.approval.buttonText}
                       </Text>
                       <Text style={styles.primaryActionArrow}>→</Text>
                     </TouchableOpacity>
@@ -495,6 +549,74 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     gap: 6,
     marginBottom: 10,
+  },
+  imageTopBadge: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    gap: 6,
+    maxWidth: '68%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  stepBadgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  refreshStatusPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C5D9C0',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  refreshStatusText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#174B35',
+  },
+  approvalNoticeCard: {
+    marginTop: 14,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 16,
+    padding: 14,
+    width: '100%',
+    gap: 8,
+  },
+  approvalNoticeText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#92400E',
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  approvalNoticeAction: {
+    alignSelf: 'center',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  approvalNoticeActionText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400E',
   },
   activePlanDot: {
     width: 6,

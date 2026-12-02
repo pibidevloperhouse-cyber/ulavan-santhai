@@ -13,16 +13,21 @@ import {
   StatusPill,
 } from './SellerUiKit';
 import {
-  SELLER_CATEGORIES_LIST,
   updateSellerProfileOnBackend,
 } from '../../services/sellerPortalApi';
 
 export default function SellerProfileView({
+  mode = 'profile', // 'profile' | 'settings'
   profile,
   user,
   token,
-  categories = SELLER_CATEGORIES_LIST,
+  categories = [],
+  categoriesLoading = false,
+  categoriesError = '',
+  onRetryCategories,
   onProfileSaved,
+  onNavigateTab,
+  onUnlockMore,
   onSwitchToBuyer,
   onLogout,
 }) {
@@ -82,9 +87,10 @@ export default function SellerProfileView({
 
   const sellerClassifications = useMemo(
     () =>
-      categories
-        .filter((c) => c.status !== 'Inactive')
-        .map((c) => c.code || c.name),
+      (Array.isArray(categories) ? categories : [])
+        .filter((c) => String(c?.status || 'Active').toLowerCase() === 'active')
+        .map((c) => String(c.name || c.code || '').trim())
+        .filter(Boolean),
     [categories]
   );
 
@@ -152,50 +158,236 @@ export default function SellerProfileView({
     setTimeout(() => setPasswordNotice(''), 3500);
   };
 
+  const unlockedCategories =
+    Array.isArray(profile?.unlockedCategories) && profile.unlockedCategories.length > 0
+      ? profile.unlockedCategories
+      : Array.isArray(profile?.sellerTypes) && profile.sellerTypes.length > 0
+        ? profile.sellerTypes
+        : profile?.sellerType
+          ? [profile.sellerType]
+          : [];
+
+  if (mode === 'settings') {
+    return (
+      <View style={s.container}>
+        <View style={s.darkBanner}>
+          <View style={s.bannerLeft}>
+            <View style={s.bannerLimeBox}>
+              <Text style={s.bannerLimeIcon}>⚙</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bannerTitle}>Settings</Text>
+              <Text style={s.bannerSub}>
+                Password security, buyer access &amp; notifications
+              </Text>
+            </View>
+          </View>
+          {onNavigateTab && (
+            <TouchableOpacity
+              style={s.bannerBtn}
+              onPress={() => onNavigateTab('profile')}
+            >
+              <Text style={s.bannerBtnText}>👤 View profile</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <Text style={s.cardTitle}>Change password</Text>
+            <Text style={s.headTag}>Min. 8 chars</Text>
+          </View>
+          <View style={{ gap: 10 }}>
+            <TextInput
+              style={s.input}
+              secureTextEntry
+              placeholder="Current password"
+              placeholderTextColor="#9BA59E"
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+            />
+            <TextInput
+              style={s.input}
+              secureTextEntry
+              placeholder="New password"
+              placeholderTextColor="#9BA59E"
+              value={newPassword}
+              onChangeText={setNewPassword}
+            />
+            <TextInput
+              style={s.input}
+              secureTextEntry
+              placeholder="Confirm new password"
+              placeholderTextColor="#9BA59E"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
+          </View>
+          {!!passwordNotice && (
+            <View style={s.noticeBox}>
+              <Text style={s.noticeText}>{passwordNotice}</Text>
+            </View>
+          )}
+          <TouchableOpacity
+            style={[s.primaryBtn, { alignSelf: 'flex-start', paddingHorizontal: 18 }]}
+            onPress={handleUpdatePassword}
+          >
+            <Text style={s.primaryBtnText}>🛡 Update password</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <Text style={s.cardTitle}>Preferences &amp; notifications</Text>
+            {onSwitchToBuyer && (
+              <TouchableOpacity
+                style={s.switchBuyerBtn}
+                onPress={onSwitchToBuyer}
+              >
+                <Text style={s.switchBuyerText}>⇄ Switch role</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <TouchableOpacity
+            style={s.checkboxRow}
+            onPress={() =>
+              setForm((p) => ({ ...p, useAsBuyerToo: !p.useAsBuyerToo }))
+            }
+          >
+            <Text style={s.checkboxIcon}>{form.useAsBuyerToo ? '☑' : '☐'}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.checkboxTitle}>
+                Use this account as a Buyer too
+              </Text>
+              <Text style={s.checkboxSub}>
+                Browse and source produce with the same login.
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <View style={s.divider} />
+
+          <Text style={s.subHeading}>Notification channels</Text>
+          <View style={s.channelRow}>
+            {[
+              { key: 'inApp', label: 'In-app' },
+              { key: 'email', label: 'Email' },
+              { key: 'sms', label: 'SMS' },
+              { key: 'push', label: 'Push' },
+            ].map((ch) => (
+              <TouchableOpacity
+                key={ch.key}
+                style={[
+                  s.channelPill,
+                  form.notificationChannels?.[ch.key] && s.channelPillActive,
+                ]}
+                onPress={() => toggleChannel(ch.key)}
+              >
+                <Text
+                  style={[
+                    s.channelText,
+                    form.notificationChannels?.[ch.key] && { color: '#0B3C26', fontWeight: '800' },
+                  ]}
+                >
+                  {ch.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {!!saveNotice && (
+            <View style={[s.noticeBox, saveIsErr && { backgroundColor: '#FDECEC' }]}>
+              <Text style={[s.noticeText, saveIsErr && { color: '#C53030' }]}>
+                {saveNotice}
+              </Text>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={[s.limeBtn, saving && { opacity: 0.65 }]}
+            disabled={saving}
+            onPress={handleSaveProfile}
+          >
+            <Text style={s.limeBtnText}>
+              {saving ? 'Saving...' : '💾 Save settings'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={s.card}>
+          <TouchableOpacity style={s.logoutRow} onPress={onLogout}>
+            <Text style={s.logoutText}>Log out</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={s.container}>
-      <View style={s.header}>
-        <Text style={s.pageTitle}>Profile and account settings</Text>
-        <Text style={s.pageSubtitle}>
-          Manage your Seller business profile and account preferences
-        </Text>
+      {/* Profile Dark Green Banner */}
+      <View style={s.darkBanner}>
+        <View style={s.bannerLeft}>
+          <View style={s.bannerLimeBox}>
+            <Text style={s.bannerLimeIcon}>{profile?.avatarInitials || 'S'}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={s.bannerTitle} numberOfLines={1}>
+                {form.businessName || profile?.businessName || 'Seller'}
+              </Text>
+              <StatusPill status={profile?.accountStatus || 'Active'} compact />
+            </View>
+            <Text style={s.bannerSub} numberOfLines={1}>
+              {unlockedCategories.join(', ') || form.sellerType}
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <View style={s.bannerPriceTag}>
+            <Text style={s.bannerPriceTagText}>
+              {profile?.subscription?.price || '₹365 / year'}
+            </Text>
+          </View>
+          {onNavigateTab && (
+            <TouchableOpacity
+              style={s.bannerLimeBtn}
+              onPress={() => onNavigateTab('settings')}
+            >
+              <Text style={s.bannerLimeBtnText}>⚙ Settings</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
-      {/* Section 1: Account status */}
+      {/* Account Registration Card */}
       <View style={s.card}>
         <View style={s.cardHead}>
-          <Text style={s.cardTitle}>Account status</Text>
-          <Text style={s.headTag}>Verification</Text>
+          <Text style={s.cardTitle}>Account registration</Text>
+          <StatusPill status="Verified" compact />
         </View>
+        <Text style={s.helper}>Name: {user?.name || form.businessName || 'Seller'}</Text>
+        <Text style={s.helper}>Email: {form.email || '—'}</Text>
+        <Text style={s.helper}>Mobile: {form.phone ? `+91 ${form.phone}` : '—'}</Text>
+      </View>
 
-        <View style={s.statusRow}>
-          <StatusPill status={profile?.accountStatus || 'Active'} compact />
-          <Text style={s.statusMeta}>
-            Approved by the Admin ({profile?.approvedDate || 'Active'})
-          </Text>
+      {/* Seller Onboarding Details Card */}
+      <View style={s.card}>
+        <View style={s.cardHead}>
+          <Text style={s.cardTitle}>Seller onboarding details</Text>
+          {onUnlockMore && (
+            <TouchableOpacity style={s.unlockMoreBtn} onPress={onUnlockMore}>
+              <Text style={s.unlockMoreText}>🔒 Unlock more</Text>
+            </TouchableOpacity>
+          )}
         </View>
-
-        <View style={s.stateGrid}>
-          <View style={[s.stateBox, { backgroundColor: '#FFF9EE', borderColor: '#FDE0B4' }]}>
-            <Text style={[s.stateTitle, { color: '#985F10' }]}>Pending review</Text>
-            <Text style={[s.stateDesc, { color: '#635540' }]}>
-              Your details are with the Admin. You will be notified of the outcome.
-            </Text>
-          </View>
-          <View style={[s.stateBox, { backgroundColor: '#FDF2F2', borderColor: '#F8C8C2' }]}>
-            <Text style={[s.stateTitle, { color: '#B92C2C' }]}>Rejected</Text>
-            <Text style={[s.stateDesc, { color: '#664646' }]}>
-              Your Seller account was not approved. Contact support for next steps.
-            </Text>
-          </View>
-          <View style={[s.stateBox, { backgroundColor: '#FDF2F2', borderColor: '#F8C8C2' }]}>
-            <Text style={[s.stateTitle, { color: '#B92C2C' }]}>
-              Suspended or blocked
-            </Text>
-            <Text style={[s.stateDesc, { color: '#664646' }]}>
-              Your account is restricted by the Admin and your products are hidden from Buyers.
-            </Text>
-          </View>
+        <View style={s.chipsWrap}>
+          {unlockedCategories.map((cat) => (
+            <View key={cat} style={s.unlockedPill}>
+              <Text style={s.unlockedPillText}>• {cat}</Text>
+            </View>
+          ))}
         </View>
       </View>
 
@@ -504,6 +696,12 @@ export default function SellerProfileView({
         title="Seller type"
         options={sellerClassifications}
         selectedValue={form.sellerType}
+        searchable
+        searchPlaceholder="Search categories..."
+        loading={categoriesLoading}
+        error={categoriesError}
+        onRetry={onRetryCategories}
+        emptyText="No active seller categories available."
         onSelect={(item) => {
           setForm((p) => ({ ...p, sellerType: item.value }));
           setShowSellerTypePicker(false);
@@ -624,5 +822,80 @@ const s = StyleSheet.create({
 
   logoutRow: { paddingVertical: 6, alignItems: 'center' },
   logoutText: { fontSize: 13.5, fontWeight: '800', color: '#C53030' },
+  darkBanner: {
+    backgroundColor: '#0B3C26',
+    borderRadius: 16,
+    padding: 16,
+  },
+  bannerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bannerLimeBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#C5F340',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bannerLimeIcon: { fontSize: 17, fontWeight: '900', color: '#0B3C26' },
+  bannerTitle: { fontSize: 17, fontWeight: '800', color: '#FFFFFF' },
+  bannerSub: { fontSize: 12, color: '#D1FAE5', marginTop: 2 },
+  bannerBtn: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  bannerBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  bannerPriceTag: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  bannerPriceTagText: { fontSize: 11.5, fontWeight: '800', color: '#FFFFFF' },
+  bannerLimeBtn: {
+    backgroundColor: '#C5F340',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  bannerLimeBtnText: { fontSize: 12, fontWeight: '800', color: '#0B3C26' },
+  channelPill: {
+    borderWidth: 1,
+    borderColor: '#D6D9D4',
+    backgroundColor: '#FAF9F5',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  channelPillActive: {
+    borderColor: '#C5E37A',
+    backgroundColor: '#ECF9C4',
+  },
+  limeBtn: {
+    backgroundColor: '#C5F340',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  limeBtnText: { color: '#0B3C26', fontSize: 13.5, fontWeight: '800' },
+  unlockMoreBtn: {
+    borderWidth: 1,
+    borderColor: '#D6D9D4',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: '#FAF9F5',
+  },
+  unlockMoreText: { fontSize: 11.5, fontWeight: '700', color: '#1F2922' },
+  unlockedPill: {
+    backgroundColor: '#ECF9C4',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  unlockedPillText: { fontSize: 11.5, fontWeight: '800', color: '#0B3C26' },
 });
 

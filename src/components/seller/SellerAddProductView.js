@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -17,16 +17,18 @@ import {
   SellerIcon,
 } from './SellerUiKit';
 import {
-  SELLER_CATEGORIES_LIST,
+  CATEGORY_SUBCATEGORIES,
+  createProductCategory,
+  fetchLiveCategoriesForDropdown,
+  getDefaultSubcategoriesForCategory,
+  normalizeProductCategoryName,
   saveSellerProduct,
 } from '../../services/sellerPortalApi';
-
-const QUALITY_GRADES = [
-  'Select grade',
-  'Grade A (Export / Premium)',
-  'Grade B (Commercial / Standard)',
-  'Grade C (Processing)',
-];
+import {
+  DEFAULT_PLATFORM_ATTRIBUTES,
+  fetchPlatformAttributes,
+  getCachedAttributes,
+} from '../../services/categorySyncService';
 
 const MOQ_UNITS = ['kg', 'quintal', 'tonne', 'bag (25kg)', 'bag (50kg)'];
 const MOQ_VARIES = [
@@ -34,11 +36,6 @@ const MOQ_VARIES = [
   'Packaging size',
   'Delivery location',
   'Seasonality',
-];
-const AVAILABILITY_OPTIONS = [
-  'Available',
-  'Limited availability',
-  'Out of stock',
 ];
 const CERT_TYPES = [
   { value: '', label: 'Select certification' },
@@ -52,7 +49,10 @@ const CERT_TYPES = [
 export default function SellerAddProductView({
   editingProduct = null,
   profile,
-  categories = SELLER_CATEGORIES_LIST,
+  categories = [],
+  categoriesLoading = false,
+  categoriesError = '',
+  onRetryCategories,
   token,
   sellerId,
   onSaved,
@@ -60,7 +60,14 @@ export default function SellerAddProductView({
   onUnlockClassification,
 }) {
   const isEditing = Boolean(editingProduct?.id);
-  const unlockedCategories = profile?.unlockedCategories || ['Farmer'];
+  const unlockedCategories =
+    Array.isArray(profile?.unlockedCategories) && profile.unlockedCategories.length > 0
+      ? profile.unlockedCategories
+      : Array.isArray(profile?.sellerTypes) && profile.sellerTypes.length > 0
+        ? profile.sellerTypes
+        : profile?.sellerType
+          ? [profile.sellerType]
+          : [];
 
   const [productName, setProductName] = useState(editingProduct?.name || '');
   const [productCategory, setProductCategory] = useState(
@@ -170,6 +177,28 @@ export default function SellerAddProductView({
   const [statusMessage, setStatusMessage] = useState('');
   const [isErrorMsg, setIsErrorMsg] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [qualityGradesList, setQualityGradesList] = useState(DEFAULT_PLATFORM_ATTRIBUTES.qualityGrades);
+  const [availabilityOptionsList, setAvailabilityOptionsList] = useState(DEFAULT_PLATFORM_ATTRIBUTES.availabilityStatuses);
+  const [adminCustomAttributes, setAdminCustomAttributes] = useState(DEFAULT_PLATFORM_ATTRIBUTES.customAttributes);
+
+  useEffect(() => {
+    let mounted = true;
+    getCachedAttributes().then((cached) => {
+      if (!mounted) return;
+      if (cached.qualityGrades?.length) setQualityGradesList(cached.qualityGrades);
+      if (cached.availabilityStatuses?.length) setAvailabilityOptionsList(cached.availabilityStatuses);
+      if (cached.customAttributes?.length) setAdminCustomAttributes(cached.customAttributes);
+    });
+    fetchPlatformAttributes({ token }).then((res) => {
+      if (!mounted) return;
+      if (res.qualityGrades?.length) setQualityGradesList(res.qualityGrades);
+      if (res.availabilityStatuses?.length) setAvailabilityOptionsList(res.availabilityStatuses);
+      if (res.customAttributes?.length) setAdminCustomAttributes(res.customAttributes);
+    }).catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [token]);
 
   const sellerLocationText = useMemo(() => {
     const parts = [
@@ -183,30 +212,58 @@ export default function SellerAddProductView({
       : 'Location captured from your Seller onboarding profile';
   }, [profile]);
 
-  const activeCategoryItems = categories.filter((c) => c.status !== 'Inactive');
-  const categoryOptions = useMemo(() => {
-    const unlockedSet = new Set(unlockedCategories);
-    const names = Array.from(
-      new Set([
-        ...activeCategoryItems.map((c) => c.code || c.name),
-        ...unlockedCategories,
-      ])
+  const activeCategoryItems = useMemo(
+    () =>
+      (Array.isArray(categories) ? categories : []).filter(
+        (c) => c && String(c.status || 'Active').toLowerCase() === 'active'
+      ),
+    [categories]
+  );
+
+  const isCategoryUnlocked = (catObjOrName) => {
+    const unlockedNormSet = new Set(
+      unlockedCategories.map((u) => String(u || '').trim().toLowerCase()).filter(Boolean)
     );
-    return names.map((name) => ({
-      value: name,
-      label: name,
-      locked: !unlockedSet.has(name),
-    }));
+    if (typeof catObjOrName === 'string') {
+      return unlockedNormSet.has(catObjOrName.trim().toLowerCase());
+    }
+    const candidates = [catObjOrName?.name, catObjOrName?.code, catObjOrName?.id]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter(Boolean);
+    return candidates.some((c) => unlockedNormSet.has(c));
+  };
+
+  const categoryOptions = useMemo(() => {
+    const result = [];
+    const seen = new Set();
+
+    for (const cat of activeCategoryItems) {
+      const label = String(cat.name || cat.code || '').trim();
+      const norm = label.toLowerCase();
+      if (!label || seen.has(norm)) continue;
+      seen.add(norm);
+      result.push({
+        value: label,
+        label,
+        locked: !isCategoryUnlocked(cat),
+      });
+    }
+
+    return result;
   }, [activeCategoryItems, unlockedCategories]);
 
   const subcategoryOptions = useMemo(() => {
     if (!productCategory) {
       return [{ value: '', label: '-- Select active category first --' }];
     }
+    const normCat = productCategory.trim().toLowerCase();
     const found = activeCategoryItems.find(
-      (c) => (c.code || c.name) === productCategory || c.name === productCategory
+      (c) =>
+        String(c.name || '').trim().toLowerCase() === normCat ||
+        String(c.code || '').trim().toLowerCase() === normCat ||
+        String(c.id || '').trim().toLowerCase() === normCat
     );
-    const subs = found?.subcategories || [];
+    const subs = Array.isArray(found?.subcategories) ? found.subcategories : [];
     return [
       { value: '', label: '-- Select subcategory --' },
       ...subs.map((sub) => ({ value: sub, label: sub })),
@@ -300,7 +357,14 @@ export default function SellerAddProductView({
       setStatusMessage('Error: Please select a product category.');
       return;
     }
-    if (!unlockedCategories.includes(productCategory)) {
+    const matchedCat = activeCategoryItems.find((c) => {
+      const pNorm = productCategory.trim().toLowerCase();
+      return (
+        String(c.name || '').trim().toLowerCase() === pNorm ||
+        String(c.code || '').trim().toLowerCase() === pNorm
+      );
+    });
+    if (!(matchedCat ? isCategoryUnlocked(matchedCat) : isCategoryUnlocked(productCategory))) {
       setPendingUnlockCategory(productCategory);
       setIsErrorMsg(true);
       setStatusMessage(
@@ -430,6 +494,37 @@ export default function SellerAddProductView({
         </View>
       )}
 
+      {(categoriesLoading && activeCategoryItems.length === 0) || categoriesError ? (
+        <View
+          style={[
+            s.noticeBox,
+            categoriesError && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' },
+          ]}
+        >
+          {categoriesLoading && <ActivityIndicator color={SELLER_GREEN} size="small" />}
+          <Text
+            style={[s.noticeText, categoriesError && { color: '#92400E', flex: 1 }]}
+          >
+            {categoriesError || 'Syncing Admin categories from server...'}
+          </Text>
+          {categoriesError && onRetryCategories ? (
+            <TouchableOpacity
+              onPress={onRetryCategories}
+              style={{
+                backgroundColor: SELLER_DARK_GREEN,
+                borderRadius: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>
+                ↻ Retry
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
+
       {/* 1. Basic Information */}
       <View style={s.card}>
         <View style={s.sectionHead}>
@@ -531,7 +626,7 @@ export default function SellerAddProductView({
               setPickerState({
                 type: 'grade',
                 title: 'Quality grade',
-                options: QUALITY_GRADES,
+                options: ['Select grade', ...qualityGradesList],
                 selectedValue: qualityGrade,
               })
             }
@@ -783,7 +878,7 @@ export default function SellerAddProductView({
               setPickerState({
                 type: 'availability',
                 title: 'Availability',
-                options: AVAILABILITY_OPTIONS,
+                options: availabilityOptionsList,
                 selectedValue: availability,
               })
             }
@@ -945,6 +1040,40 @@ export default function SellerAddProductView({
           >
             <Text style={s.outlineAddText}>+  Add attribute</Text>
           </TouchableOpacity>
+          {adminCustomAttributes.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {adminCustomAttributes.map((attrName) => (
+                <TouchableOpacity
+                  key={attrName}
+                  style={{
+                    backgroundColor: '#F1F5EC',
+                    borderColor: '#D2DFC0',
+                    borderWidth: 1,
+                    borderRadius: 999,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                  }}
+                  onPress={() =>
+                    setOtherAttributes((prev) => {
+                      const already = prev.some(
+                        (x) => String(x.name || '').trim().toLowerCase() === String(attrName).trim().toLowerCase()
+                      );
+                      if (already) return prev;
+                      const emptySlot = prev.find((x) => !x.name && !x.value);
+                      if (emptySlot) {
+                        return prev.map((x) => (x.id === emptySlot.id ? { ...x, name: attrName } : x));
+                      }
+                      return [...prev, { id: `a_${Date.now()}`, name: attrName, value: '' }];
+                    })
+                  }
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#174B35' }}>
+                    + {attrName}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
       </View>
 
@@ -1129,8 +1258,36 @@ export default function SellerAddProductView({
       <OptionPickerModal
         visible={!!pickerState}
         title={pickerState?.title || 'Select option'}
-        options={pickerState?.options || []}
+        options={
+          pickerState?.type === 'category'
+            ? categoryOptions
+            : pickerState?.type === 'subcategory'
+            ? subcategoryOptions
+            : pickerState?.options || []
+        }
         selectedValue={pickerState?.selectedValue}
+        searchable={
+          pickerState?.type === 'category' || pickerState?.type === 'subcategory'
+        }
+        searchPlaceholder={
+          pickerState?.type === 'category'
+            ? 'Search categories...'
+            : 'Search subcategories...'
+        }
+        loading={pickerState?.type === 'category' && categoriesLoading}
+        error={pickerState?.type === 'category' ? categoriesError : ''}
+        onRetry={
+          pickerState?.type === 'category' || pickerState?.type === 'subcategory'
+            ? onRetryCategories
+            : undefined
+        }
+        emptyText={
+          pickerState?.type === 'category'
+            ? 'No active seller categories returned by server.'
+            : pickerState?.type === 'subcategory'
+            ? 'No subcategories configured for this category yet.'
+            : 'No options available.'
+        }
         onSelect={(item) => {
           if (!pickerState) return;
           if (pickerState.type === 'category') {
@@ -1177,9 +1334,9 @@ export default function SellerAddProductView({
             <View style={s.rupeeCircle}>
               <Text style={s.rupeeGlyph}>₹</Text>
             </View>
-            <Text style={s.unlockTitle}>Add Another Classification</Text>
+            <Text style={s.unlockTitle}>Unlock Classification</Text>
             <Text style={s.unlockDesc}>
-              To add products under "{pendingUnlockCategory}", complete verification and pay ₹365 for this classification.
+              You have already unlocked {unlockedCategories.join(', ') || 'your active category'}. To add products under "{pendingUnlockCategory}", continue to Subscription &amp; Payments to upload the required documents before paying ₹365.
             </Text>
             <View style={s.unlockBox}>
               <Text style={s.unlockBoxSub}>
@@ -1187,6 +1344,9 @@ export default function SellerAddProductView({
               </Text>
               <Text style={s.unlockBoxTitle}>
                 {pendingUnlockCategory} • ₹365
+              </Text>
+              <Text style={[s.unlockBoxSub, { marginTop: 4 }]}>
+                Subscription &amp; Payments → Upload Docs → Pay ₹365
               </Text>
             </View>
             <TouchableOpacity
@@ -1197,7 +1357,7 @@ export default function SellerAddProductView({
                 onUnlockClassification?.(target);
               }}
             >
-              <Text style={s.unlockBtnText}>Continue to Onboarding →</Text>
+              <Text style={s.unlockBtnText}>Go to Subscription &amp; Upload Docs →</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={s.unlockCancelBtn}

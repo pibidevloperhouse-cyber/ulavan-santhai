@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -6,8 +6,9 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { fetchLiveClassifications } from '../../services/categorySyncService';
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   {
     id: 'vegetables',
     name: 'Vegetables',
@@ -64,7 +65,42 @@ const CATEGORIES = [
   },
 ];
 
+const FALLBACK_IMAGES = [
+  require('../../../assets/images/photographs/vegetables.jpg'),
+  require('../../../assets/images/photographs/lentils.jpg'),
+  require('../../../assets/images/photographs/coconuts.jpg'),
+];
+
 export default function CategoriesSection({ onNavigateToRegister }) {
+  const [items, setItems] = useState(DEFAULT_CATEGORIES);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveClassifications({ role: 'seller' })
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.activeCategories) || res.activeCategories.length === 0) {
+          return;
+        }
+        const mapped = res.activeCategories.slice(0, 6).map((cat, idx) => ({
+          id: cat.id || `cat-${idx}`,
+          name: cat.name || cat.code || 'Agricultural Category',
+          description:
+            cat.description ||
+            (Array.isArray(cat.subcategories) && cat.subcategories.length > 0
+              ? `Includes ${cat.subcategories.slice(0, 3).join(', ')}`
+              : 'Direct farm-gate agricultural produce and verified suppliers.'),
+          image: FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length],
+          categoryTag: cat.code || 'Verified Produce',
+          isToneGreen: idx % 2 === 1,
+        }));
+        setItems(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <View style={styles.container}>
       {/* Section Header */}
@@ -77,7 +113,7 @@ export default function CategoriesSection({ onNavigateToRegister }) {
 
       {/* Categories Grid (stacked cards on mobile) */}
       <View style={styles.cardsStack}>
-        {CATEGORIES.map((cat) => (
+        {items.map((cat) => (
           <TouchableOpacity
             key={cat.id}
             style={styles.card}

@@ -2,111 +2,7 @@ import { Platform } from 'react-native';
 import { getBaseUrl } from '../config/api';
 import { fetchLiveUser, getSessionCache } from './authService';
 
-export const SELLER_CATEGORIES_LIST = [
-  {
-    id: 'CAT-SEL-01',
-    name: 'Farmer & Agricultural Cultivators',
-    code: 'Farmer',
-    subcategories: [
-      'Paddy / Rice',
-      'Banana',
-      'Mango',
-      'Tomato',
-      'Onion',
-      'Coconut',
-      'Turmeric',
-      'Millets',
-      'Groundnut',
-      'Sugarcane',
-      'Spices',
-      'Vegetables',
-      'Flowers',
-    ],
-  },
-  {
-    id: 'CAT-SEL-02',
-    name: 'Agricultural Producer (FPO / Society)',
-    code: 'Agricultural Producer',
-    subcategories: [
-      'Farmer Producer Company (FPC)',
-      'Registered Cooperative Society',
-      'Joint Liability Group (JLG)',
-      'Self Help Group (SHG)',
-      'Farmer Cluster Collective',
-    ],
-  },
-  {
-    id: 'CAT-SEL-03',
-    name: 'Organic Producer',
-    code: 'Organic Producer',
-    subcategories: [
-      'Certified Organic Vegetables',
-      'NPOP Spices',
-      'Native Heritage Rice (Karuppu Kavuni, Mappillai Samba)',
-      'Country Jaggery & Palm Sugar',
-      'Natural Farming Produce (Uncertified)',
-    ],
-  },
-  {
-    id: 'CAT-SEL-04',
-    name: 'Raw-Material Provider',
-    code: 'Raw-Material Provider',
-    subcategories: [
-      'Oilseeds & Copra',
-      'Raw Spices & Pepper',
-      'Dry Chillies (Guntur/Sannam)',
-      'Raw Cotton & Agro Fibres',
-      'Sugarcane Stalks',
-    ],
-  },
-  {
-    id: 'CAT-SEL-05',
-    name: 'Ingredient Producer',
-    code: 'Ingredient Producer',
-    subcategories: [
-      'Wood / Cold Pressed Oils (Marachekku)',
-      'Flours & Idli Mixes',
-      'Spice Powders & Masalas',
-      'Natural Tapioca Starch',
-      'Herbal Extracts',
-    ],
-  },
-  {
-    id: 'CAT-SEL-06',
-    name: 'Manufacturer',
-    code: 'Manufacturer',
-    subcategories: [
-      'Food & Beverage',
-      'Animal & Cattle Feed',
-      'Agro-Textiles & Jute',
-      'Bio-Energy & Briquettes',
-      'Starch & Derivatives',
-    ],
-  },
-  {
-    id: 'CAT-SEL-07',
-    name: 'Value-Added Manufacturer',
-    code: 'Value-Added Manufacturer',
-    subcategories: [
-      'Millet Pasta & Noodles',
-      'Traditional Pickles',
-      'Banana & Tapioca Chips',
-      'Fruit Jams & Concentrates',
-      'Moringa & Herbal Health Mixes',
-    ],
-  },
-  {
-    id: 'CAT-SEL-08',
-    name: 'Other Agri Enterprises',
-    code: 'Other',
-    subcategories: [
-      'Agri Nursery & Saplings',
-      'Bio-Fertilizers & Vermicompost',
-      'Farm Equipment & Tools',
-      'Beekeeping & Pure Honey',
-    ],
-  },
-];
+export const SELLER_CATEGORIES_LIST = [];
 
 function authHeaders(tokenOverride, sellerIdOverride) {
   const cache = getSessionCache();
@@ -197,7 +93,7 @@ const normalizeKey = (val) =>
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ');
 
-export function resolveUnlockedSellerCategories(user, profile, categoryList = SELLER_CATEGORIES_LIST) {
+export function resolveUnlockedSellerCategories(user, profile, categoryList = []) {
   const tokens = [];
   const collect = (val) => {
     if (!val) return;
@@ -240,7 +136,7 @@ export function resolveUnlockedSellerCategories(user, profile, categoryList = SE
       const idNorm = normalizeKey(c.id);
       return norm === codeNorm || norm === nameNorm || norm === idNorm;
     });
-    const label = matched ? matched.code || matched.name : token;
+    const label = matched ? matched.name || matched.code : token;
     if (label && !seen.has(label)) {
       seen.add(label);
       out.push(label);
@@ -249,7 +145,7 @@ export function resolveUnlockedSellerCategories(user, profile, categoryList = SE
   return out;
 }
 
-export function buildSellerProfileSummary(user, dashboardData, planInfo) {
+export function buildSellerProfileSummary(user, dashboardData, planInfo, categoryList = []) {
   const dashSeller = dashboardData?.seller || {};
   const dashProfile = dashboardData?.profile || {};
   const sessionSellerData = user?.sellerData || {};
@@ -258,9 +154,9 @@ export function buildSellerProfileSummary(user, dashboardData, planInfo) {
   const sellerTypes = resolveUnlockedSellerCategories(
     user,
     dashProfile,
-    SELLER_CATEGORIES_LIST
+    categoryList
   );
-  const primaryType = dashProfile.sellerType || sellerTypes[0] || sessionSellerData.sellerType || 'Farmer';
+  const primaryType = dashProfile.sellerType || sellerTypes[0] || sessionSellerData.sellerType || '';
 
   const businessName =
     dashProfile.businessName ||
@@ -617,7 +513,9 @@ export async function saveSellerProduct(formData, { isDraft = false, editId = nu
     status: isDraft ? 'DRAFT' : 'SUBMITTED',
     sellerId: sellerId || undefined,
     name: String(formData.productName || '').trim(),
+    categoryId: formData.categoryId || null,
     category: String(formData.productCategory || '').trim(),
+    dynamicFields: formData.dynamicFields || {},
     subcategory: formData.productSubcategory || null,
     productType: String(formData.productType || '').trim() || null,
     variety: String(formData.variety || '').trim() || null,
@@ -693,7 +591,7 @@ export async function deleteSellerProduct(productId, token, sellerId) {
 }
 
 export async function updateSellerProfileOnBackend(updates, existingUser, token) {
-  const sellerType = updates.sellerType || 'Farmer';
+  const sellerType = String(updates.sellerType || '').trim();
   const businessName = String(updates.businessName || '').trim();
   const payload = {
     sellerType,
@@ -745,10 +643,21 @@ export async function updateSellerProfileOnBackend(updates, existingUser, token)
   return putRes;
 }
 
-export async function createSellerPlanOrder(planId = 'SELLER_ANNUAL', token) {
+export async function createSellerPlanOrder(planOrOpts = 'SELLER_ANNUAL', token) {
+  const isObj = planOrOpts && typeof planOrOpts === 'object';
+  const body = isObj
+    ? {
+        planId: planOrOpts.planId || 'SELLER_ANNUAL',
+        role: planOrOpts.role || 'SELLER',
+        categories: Array.isArray(planOrOpts.categories) ? planOrOpts.categories : [],
+        mode: planOrOpts.mode || (planOrOpts.isUnlock ? 'unlock' : 'initial'),
+        isUnlock: Boolean(planOrOpts.isUnlock || planOrOpts.mode === 'unlock'),
+      }
+    : { planId: planOrOpts || 'SELLER_ANNUAL' };
+
   return apiRequest('/api/v1/payments/create-order', {
     method: 'POST',
-    body: { planId },
+    body,
     token,
   });
 }
@@ -772,11 +681,13 @@ export async function fetchSellerPaymentHistory(token, user) {
         : item.createdAt
           ? new Date(item.createdAt).toLocaleDateString('en-IN')
           : 'Recent',
-      amount: `₹${Math.round(Number(item.amount || 365))}`,
+      amount: `₹${Math.round(Number(item.amountRupees ?? item.amount ?? 365))}`,
       paymentType: item.role ? `${item.role} subscription` : 'Seller subscription',
-      status: item.status === 'CONFIRMED' ? 'Success' : formatListingStatus(item.status || 'Success'),
+      status: ['CONFIRMED', 'CAPTURED', 'PAID', 'SUCCESS'].includes(String(item.status || '').toUpperCase())
+        ? 'Success'
+        : formatListingStatus(item.status || 'Success'),
       transactionId: item.transactionId || item.orderId || item.id,
-      subscriptionDetails: `${item.plan || 'Seller plan'} · Active`,
+      subscriptionDetails: `${item.planName || item.plan || 'Seller plan'} · Active`,
     }));
   }
 
@@ -808,12 +719,15 @@ export async function fetchSellerEnquiries(sellerId, token) {
     return list.map((e, idx) => ({
       id: e.id || `enq-${idx}`,
       buyerName: e.buyerName || 'Buyer',
-      buyerType: e.buyerType || 'Business Buyer',
+      buyerMobile: e.buyerMobile || '',
+      buyerType: e.buyerType || 'Verified Buyer',
       productName: e.productTitle || e.productName || 'Produce Requirement',
       enquiryType: e.enquiryType || 'Enquiry',
       status: formatListingStatus(e.status || 'New'),
       message: e.message || '',
-      quantityRequired: e.requestedQuantity || e.quantityRequired || '',
+      messages: Array.isArray(e.messages) ? e.messages : [],
+      quantityRequired: e.quantity || e.requestedQuantity || e.quantityRequired || '',
+      targetPrice: e.targetPrice || '',
       intendedUse: e.intendedUse || e.deliveryLocation || '',
       timeAgo: e.timeAgo || (e.createdAt ? new Date(e.createdAt).toLocaleDateString('en-IN') : 'Recent'),
       receivedDate: e.createdAt ? new Date(e.createdAt).toLocaleDateString('en-IN') : 'Recent',
@@ -823,9 +737,27 @@ export async function fetchSellerEnquiries(sellerId, token) {
 }
 
 export async function respondToSellerEnquiry(enquiryId, message, token, sellerId) {
+  const cleanMsg = String(message || '').trim();
+  const primary = await apiRequest(
+    `/api/v1/enquiries/${encodeURIComponent(enquiryId)}/messages`,
+    {
+      method: 'POST',
+      body: {
+        message: cleanMsg,
+        senderRole: 'SELLER',
+      },
+      token,
+      sellerId,
+    }
+  );
+  if (primary.success) return primary;
+
   return apiRequest(`/api/v1/enquiries/${encodeURIComponent(enquiryId)}/respond`, {
     method: 'POST',
-    body: { responseMessage: String(message || '').trim() },
+    body: {
+      message: cleanMsg,
+      responseMessage: cleanMsg,
+    },
     token,
     sellerId,
   });
@@ -839,12 +771,178 @@ export async function fetchSellerNotifications(sellerId, token) {
       id: n.id || `notif-${idx}`,
       title: n.title || 'Platform Alert',
       message: n.message || '',
-      category: n.category || 'Account',
-      unread: Boolean(n.unread),
+      category: n.type || n.category || 'Account',
+      unread: n.unread !== undefined ? Boolean(n.unread) : !Boolean(n.read),
       time: n.time || (n.createdAt ? new Date(n.createdAt).toLocaleDateString('en-IN') : 'Just now'),
     }));
   }
   return [];
+}
+
+// ============================================================
+// Buyer Marketplace & Enquiries APIs (1:1 Parity with Website)
+// ============================================================
+export async function fetchMarketplaceProducts(filters = {}, token) {
+  const params = [];
+  if (filters.category && filters.category !== 'All') {
+    params.push(`category=${encodeURIComponent(filters.category)}`);
+  }
+  if (filters.search && String(filters.search).trim()) {
+    params.push(`search=${encodeURIComponent(String(filters.search).trim())}`);
+  }
+  const qs = params.length > 0 ? `?${params.join('&')}` : '';
+  const res = await apiRequest(`/api/v1/marketplace/products${qs}`, { token });
+  const list = Array.isArray(res.products)
+    ? res.products
+    : Array.isArray(res.data)
+      ? res.data
+      : Array.isArray(res.raw?.products)
+        ? res.raw.products
+        : [];
+  return {
+    success: Boolean(res.success),
+    products: list,
+    error: res.error || '',
+  };
+}
+
+export async function fetchSellerUnlockedCategories(token, sellerId) {
+  const res = await apiRequest('/api/v1/seller/unlocked-categories', { token, sellerId });
+  const list = Array.isArray(res.data)
+    ? res.data
+    : Array.isArray(res.raw?.categories)
+      ? res.raw.categories
+      : Array.isArray(res.data?.categories)
+        ? res.data.categories
+        : [];
+  return {
+    success: Boolean(res.success),
+    categories: list,
+    error: res.error || '',
+  };
+}
+
+export async function fetchMarketplaceProductById(productId, token) {
+  const res = await apiRequest(`/api/v1/marketplace/products/${encodeURIComponent(productId)}`, {
+    token,
+  });
+  return {
+    success: Boolean(res.success),
+    product: res.data?.product || res.raw?.product || res.data || null,
+    error: res.error || '',
+  };
+}
+
+export async function fetchBuyerAccess(token) {
+  const res = await apiRequest('/api/v1/buyer/access', { token });
+  return {
+    success: Boolean(res.success),
+    access: res.data || res.raw?.data || res.raw || null,
+    error: res.error || '',
+  };
+}
+
+export async function fetchBuyerSavedProducts(token) {
+  const res = await apiRequest('/api/v1/buyer/saved', { token });
+  const list = Array.isArray(res.data)
+    ? res.data
+    : Array.isArray(res.raw?.products)
+      ? res.raw.products
+      : Array.isArray(res.raw?.saved)
+        ? res.raw.saved
+        : [];
+  return {
+    success: Boolean(res.success),
+    saved: list,
+    error: res.error || '',
+  };
+}
+
+export async function toggleBuyerSavedProduct(productId, token) {
+  return apiRequest('/api/v1/buyer/saved/toggle', {
+    method: 'POST',
+    body: { productId },
+    token,
+  });
+}
+
+export async function fetchBuyerProfile(token) {
+  const res = await apiRequest('/api/v1/buyer/profile', { token });
+  return {
+    success: Boolean(res.success),
+    profile: res.data?.profile || res.data || res.raw?.profile || null,
+    error: res.error || '',
+  };
+}
+
+export async function updateBuyerProfile(payload, token) {
+  return apiRequest('/api/v1/buyer/profile', {
+    method: 'PUT',
+    body: payload,
+    token,
+  });
+}
+
+export async function submitBuyerEnquiry(payload, token) {
+  const normalized = {
+    ...payload,
+    productTitle: payload.productTitle || payload.productName || '',
+    productCategory: payload.productCategory || payload.category || '',
+    requestedQuantity: payload.requestedQuantity || payload.quantity || '',
+    quantity: payload.quantity || payload.requestedQuantity || '',
+  };
+  return apiRequest('/api/v1/enquiries', {
+    method: 'POST',
+    body: normalized,
+    token,
+  });
+}
+
+export async function replyToEnquiryAsBuyer(enquiryId, message, token) {
+  const cleanMsg = String(message || '').trim();
+  const primary = await apiRequest(
+    `/api/v1/enquiries/${encodeURIComponent(enquiryId)}/messages`,
+    {
+      method: 'POST',
+      body: {
+        message: cleanMsg,
+        senderRole: 'BUYER',
+      },
+      token,
+    }
+  );
+  if (primary.success) return primary;
+  return apiRequest(`/api/v1/enquiries/${encodeURIComponent(enquiryId)}/respond`, {
+    method: 'POST',
+    body: {
+      message: cleanMsg,
+      responseMessage: cleanMsg,
+      senderRole: 'BUYER',
+    },
+    token,
+  });
+}
+
+export async function createBuyerTopupOrder(token) {
+  return apiRequest('/api/v1/payments/create-order', {
+    method: 'POST',
+    body: { planId: 'BUYER_TOPUP_10' },
+    token,
+  });
+}
+
+export async function fetchBuyerEnquiries(token) {
+  const res = await apiRequest('/api/v1/buyer/enquiries', { token });
+  const list = Array.isArray(res.data)
+    ? res.data
+    : Array.isArray(res.raw?.enquiries)
+      ? res.raw.enquiries
+      : [];
+  return {
+    success: Boolean(res.success),
+    enquiries: list,
+    error: res.error || '',
+  };
 }
 
 export async function markSellerNotificationsRead(token, sellerId) {

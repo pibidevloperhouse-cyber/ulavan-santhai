@@ -296,19 +296,30 @@ export const fetchLiveUser = async (tokenOverride) => {
   }
 
   const baseUrl = getBaseUrl();
-  const endpoint = `${baseUrl}${API_ENDPOINTS.USER_ME}`;
+  const endpoints = [`${baseUrl}${API_ENDPOINTS.USER_ME}`, `${baseUrl}/api/user/me`];
 
   try {
-    const response = await requestWithTimeout(endpoint, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }, 8000);
+    let response = null;
+    let data = null;
 
-    const data = await response.json().catch(() => null);
+    for (const endpoint of endpoints) {
+      response = await requestWithTimeout(
+        endpoint,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+          },
+        },
+        8000
+      );
+      data = await response.json().catch(() => null);
+      if (response.ok && data) break;
+      if (response.status !== 404) break;
+    }
 
-    if (!response.ok || !data) {
+    if (!response?.ok || !data) {
       return {
         success: false,
         message: data?.message || 'Could not fetch live status.',
@@ -326,7 +337,7 @@ export const fetchLiveUser = async (tokenOverride) => {
 
     return {
       success: true,
-      data: userData,
+      data: sessionCache.user || userData,
     };
   } catch (err) {
     return {

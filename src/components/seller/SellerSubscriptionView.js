@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -7,7 +7,9 @@ import {
   View,
 } from 'react-native';
 import BuyerCheckout from '../BuyerCheckout';
+import DocumentUploader from '../DocumentUploader';
 import { StatusPill } from './SellerUiKit';
+import { resolveSellerVerificationDocuments } from '../../services/categorySyncService';
 import {
   createSellerPlanOrder,
   verifySellerPlanPayment,
@@ -31,16 +33,55 @@ const POSSIBLE_STATUSES = [
 ];
 
 export default function SellerSubscriptionView({
+  mode = 'billing', // 'subscription' | 'billing'
+  initialUnlockCategory = null,
   profile,
   paymentHistory = [],
+  categories = [],
   token,
   onScrollToHistory,
+  onUnlockClassification,
+  onAddProductForCategory,
+  onBackToAddProduct,
+  onSwitchTab,
   onPaymentCompleted,
 }) {
   const [processing, setProcessing] = useState(false);
   const [notice, setNotice] = useState('');
   const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [selectedUnlockCategory, setSelectedUnlockCategory] = useState(
+    initialUnlockCategory || null
+  );
+  const [unlockDocs, setUnlockDocs] = useState({});
+  const [uploadingDocMap, setUploadingDocMap] = useState({});
   const historyY = useRef(0);
+
+  useEffect(() => {
+    if (initialUnlockCategory) {
+      setSelectedUnlockCategory(initialUnlockCategory);
+      setUnlockDocs({});
+      setNotice('');
+    }
+  }, [initialUnlockCategory]);
+
+  const unlockedList = Array.isArray(profile?.unlockedCategories) && profile.unlockedCategories.length > 0
+    ? profile.unlockedCategories
+    : Array.isArray(profile?.sellerTypes) && profile.sellerTypes.length > 0
+      ? profile.sellerTypes
+      : [];
+  const unlockedSet = new Set(
+    unlockedList
+      .map((c) => String(c || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const lockedCategoryObjects = (Array.isArray(categories) ? categories : [])
+    .filter((c) => c && c.status !== 'Inactive')
+    .filter((c) => {
+      const name = String(c.name || c.code || '').trim().toLowerCase();
+      const code = String(c.code || '').trim().toLowerCase();
+      return name && !unlockedSet.has(name) && (!code || !unlockedSet.has(code));
+    });
+  const lockedCategories = lockedCategoryObjects.map((c) => c.name || c.code);
 
   const sub = profile?.subscription || {
     status: 'Active',
@@ -87,20 +128,449 @@ export default function SellerSubscriptionView({
 
     if (verified.success) {
       setNotice('Payment confirmed and subscription updated.');
+      setSelectedUnlockCategory(null);
+      setUnlockDocs({});
       onPaymentCompleted?.(receipt);
     } else {
       setNotice(verified.error || 'Payment verification completed.');
     }
   };
 
+  const requiredUnlockDocs = selectedUnlockCategory
+    ? resolveSellerVerificationDocuments({
+        sellerTypes: [selectedUnlockCategory],
+        categories,
+      })
+    : [];
+
+  const allUnlockDocsUploaded = requiredUnlockDocs.every(
+    ([title, , , required = true]) => required === false || Boolean(unlockDocs[title]?.documentId)
+  );
+
+  const handlePayUnlock = async () => {
+    if (processing || !selectedUnlockCategory) return;
+    if (!allUnlockDocsUploaded) {
+      setNotice('Please upload all required verification documents first.');
+      return;
+    }
+    setProcessing(true);
+    setNotice('Initializing payment for ' + selectedUnlockCategory + '...');
+
+    const created = await createSellerPlanOrder(
+      {
+        planId: 'SELLER_ANNUAL',
+        categories: [selectedUnlockCategory],
+        mode: 'unlock',
+        isUnlock: true,
+      },
+      token
+    );
+    if (created.success && created.raw?.orderId && created.raw?.keyId) {
+      setProcessing(false);
+      setNotice('');
+      setCheckoutOrder(created.raw);
+      return;
+    }
+    setProcessing(false);
+    setNotice(created.error || 'Could not initialize payment order. Please try again.');
+  };
+
+  const handleUnlockCheckoutResult = async (receipt) => {
+    setCheckoutOrder(null);
+    setProcessing(true);
+    setNotice('Verifying unlock payment...');
+    const verified = await verifySellerPlanPayment(
+      {
+        ...receipt,
+        role: 'SELLER',
+        mode: 'unlock',
+        isUnlock: true,
+        categories: selectedUnlockCategory ? [selectedUnlockCategory] : [],
+      },
+      token
+    );
+    setProcessing(false);
+    if (verified.success) {
+      const unlockedName = selectedUnlockCategory;
+      setSelectedUnlockCategory(null);
+      setUnlockDocs({});
+      setNotice(`✓ "${unlockedName}" unlocked and active on your account!`);
+      onPaymentCompleted?.(receipt);
+    } else {
+      setNotice(verified.error || 'Payment verification completed.');
+    }
+  };
+
+  if (mode === 'subscription') {
+    if (selectedUnlockCategory) {
+      return (
+        <View style={s.container}>
+          <View style={s.subTopRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.pageTitle}>Subscription · Unlock categories</Text>
+              <Text style={s.pageSubtitle}>
+                Complete verification details and pay ₹365 to unlock {selectedUnlockCategory}
+              </Text>
+            </View>
+            {onSwitchTab && (
+              <TouchableOpacity
+                style={s.switchTabBtn}
+                onPress={() => onSwitchTab('billing')}
+              >
+                <Text style={s.switchTabBtnText}>Billing &amp; Active Plans</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View style={s.card}>
+            <View style={s.cardHead}>
+              <Text style={s.cardTitle}>Unlock Classification</Text>
+              <View style={s.availCountPill}>
+                <Text style={s.availCountText}>Step 1 · Upload Documents</Text>
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {onBackToAddProduct && (
+                <TouchableOpacity
+                  style={s.switchTabBtn}
+                  onPress={onBackToAddProduct}
+                >
+                  <Text style={s.switchTabBtnText}>← Add Product</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={s.switchTabBtn}
+                onPress={() => {
+                  setSelectedUnlockCategory(null);
+                  setUnlockDocs({});
+                  setNotice('');
+                }}
+              >
+                <Text style={s.switchTabBtnText}>All Categories</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={s.claimedDatesRow}>
+              <View style={[s.claimedDateBox, { borderColor: '#C5E37A', backgroundColor: '#F5FAF6' }]}>
+                <Text style={s.cellValue}>1. Upload Documents</Text>
+                <Text style={s.cellLabel}>
+                  {allUnlockDocsUploaded ? 'Requirements met' : 'Upload below'}
+                </Text>
+              </View>
+              <View style={[s.claimedDateBox, allUnlockDocsUploaded && { borderColor: '#C5E37A', backgroundColor: '#ECF9C4' }]}>
+                <Text style={s.cellValue}>2. Pay ₹365 &amp; Unlock</Text>
+                <Text style={s.cellLabel}>
+                  {allUnlockDocsUploaded ? 'Enabled on Pay card' : 'Pending docs'}
+                </Text>
+              </View>
+            </View>
+
+            <View>
+              <Text style={[s.cellLabel, { marginBottom: 6 }]}>Category to unlock</Text>
+              <View style={s.activeCatPill}>
+                <Text style={s.activeCatPillText}>{selectedUnlockCategory}</Text>
+              </View>
+            </View>
+
+            <View>
+              <Text style={[s.cellLabel, { marginBottom: 6 }]}>Already active classifications</Text>
+              <View style={s.activePillsWrap}>
+                {unlockedList.map((cat) => (
+                  <View key={cat} style={s.activeCatPill}>
+                    <Text style={s.activeCatPillText}>✓ {cat}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {requiredUnlockDocs.length === 0 ? (
+              <View style={[s.outcomeBox, { borderColor: '#C5E37A', backgroundColor: '#F5FAF6' }]}>
+                <Text style={s.outcomeTitle}>
+                  ✓ All requirements met for "{selectedUnlockCategory}". Click "Pay ₹365 &amp; Unlock" below to activate.
+                </Text>
+              </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {requiredUnlockDocs.map(([title, desc, docCode, required = true]) => (
+                  <DocumentUploader
+                    key={title}
+                    title={title}
+                    description={desc}
+                    documentType={docCode}
+                    required={required}
+                    token={token}
+                    uploadedDoc={unlockDocs[title] || null}
+                    onUploadStart={() =>
+                      setUploadingDocMap((prev) => ({ ...prev, [title]: true }))
+                    }
+                    onUploadEnd={() =>
+                      setUploadingDocMap((prev) => ({ ...prev, [title]: false }))
+                    }
+                    onUploadSuccess={(docInfo) =>
+                      setUnlockDocs((prev) => ({ ...prev, [title]: docInfo }))
+                    }
+                    onRemove={() =>
+                      setUnlockDocs((prev) => {
+                        const next = { ...prev };
+                        delete next[title];
+                        return next;
+                      })
+                    }
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+
+          <View style={s.card}>
+            <View style={s.cardHead}>
+              <Text style={s.cardTitle}>Step 2 · Pay &amp; unlock category</Text>
+              <View style={s.availCountPill}>
+                <Text style={s.availCountText}>
+                  {allUnlockDocsUploaded ? 'Ready to pay' : 'Upload docs first'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={s.planOption}>
+              <View style={s.planLeft}>
+                <View style={s.radioOuter}>
+                  <View style={s.radioInner} />
+                </View>
+                <Text style={s.planName}>{selectedUnlockCategory} • 1 year</Text>
+              </View>
+              <Text style={s.planPrice}>₹365</Text>
+            </View>
+
+            <View style={s.breakdown}>
+              <View style={s.rowBetween}>
+                <Text style={s.muted}>Subtotal</Text>
+                <Text style={s.muted}>₹365</Text>
+              </View>
+              <View style={[s.rowBetween, s.totalRow]}>
+                <Text style={s.totalLabel}>Total payable</Text>
+                <Text style={s.totalLabel}>₹365</Text>
+              </View>
+            </View>
+
+            {!!notice && (
+              <View style={s.noticeBox}>
+                <Text style={s.noticeText}>{notice}</Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={[
+                s.claimBtn,
+                (processing || !allUnlockDocsUploaded || Object.values(uploadingDocMap).some(Boolean)) && {
+                  opacity: 0.55,
+                },
+              ]}
+              disabled={processing || !allUnlockDocsUploaded || Object.values(uploadingDocMap).some(Boolean)}
+              onPress={handlePayUnlock}
+            >
+              <Text style={s.claimBtnText}>
+                {processing ? 'Processing...' : 'Pay ₹365 & Unlock'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {checkoutOrder && (
+            <BuyerCheckout
+              order={checkoutOrder}
+              planName={`${selectedUnlockCategory} Unlock`}
+              onResult={handleUnlockCheckoutResult}
+              onCancel={(msg) => {
+                setCheckoutOrder(null);
+                setNotice(msg || 'Payment was cancelled.');
+              }}
+            />
+          )}
+        </View>
+      );
+    }
+
+    return (
+      <View style={s.container}>
+        <View style={s.subTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.pageTitle}>Subscription · Unlock categories</Text>
+            <Text style={s.pageSubtitle}>
+              Choose a locked category to claim and unlock it for your Seller storefront
+            </Text>
+          </View>
+          {onSwitchTab && (
+            <TouchableOpacity
+              style={s.switchTabBtn}
+              onPress={() => onSwitchTab('billing')}
+            >
+              <Text style={s.switchTabBtnText}>Billing &amp; Active Plans</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <Text style={s.cardTitle}>
+              ✓ Already Active on Your Account ({unlockedList.length})
+            </Text>
+            {onSwitchTab && (
+              <TouchableOpacity onPress={() => onSwitchTab('billing')}>
+                <Text style={s.manageLink}>Manage expiry &amp; billing →</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={s.activePillsWrap}>
+            {unlockedList.length > 0 ? (
+              unlockedList.map((cat) => (
+                <View key={cat} style={s.activeCatPill}>
+                  <Text style={s.activeCatPillText}>✓ {cat}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={s.helperNote}>No active categories yet.</Text>
+            )}
+          </View>
+        </View>
+
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <View>
+              <Text style={s.cardTitle}>Available Categories to Claim</Text>
+              <Text style={s.helperNote}>
+                Select a category to view its verification requirements and unlock access
+              </Text>
+            </View>
+            <View style={s.availCountPill}>
+              <Text style={s.availCountText}>{lockedCategoryObjects.length} available</Text>
+            </View>
+          </View>
+
+          {lockedCategoryObjects.length === 0 ? (
+            <View style={s.emptyHistory}>
+              <Text style={s.emptyHistoryText}>
+                All active marketplace categories are unlocked on your account!
+              </Text>
+            </View>
+          ) : (
+            <View style={{ gap: 12 }}>
+              {lockedCategoryObjects.map((cat) => {
+                const catName = cat.name || cat.code;
+                const docCount = Array.isArray(cat.requiredDocuments)
+                  ? cat.requiredDocuments.length
+                  : 0;
+                return (
+                  <View key={cat.id || catName} style={s.claimCard}>
+                    <View style={s.rowBetween}>
+                      <Text style={s.claimTitle}>{catName}</Text>
+                      <View style={s.pricePill}>
+                        <Text style={s.pricePillText}>₹365</Text>
+                      </View>
+                    </View>
+                    <Text style={s.claimDesc}>
+                      {cat.description ||
+                        'Unlock this category for 1 year to publish listings under it.'}
+                    </Text>
+                    <Text style={s.claimDocNote}>
+                      {docCount > 0
+                        ? `📄 ${docCount} verification document${docCount > 1 ? 's' : ''} required`
+                        : '📄 No extra documents required'}
+                    </Text>
+                    <TouchableOpacity
+                      style={s.claimBtn}
+                      onPress={() => {
+                        setSelectedUnlockCategory(catName);
+                        setUnlockDocs({});
+                        setNotice('');
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={s.claimBtnText}>🔒 Claim &amp; Unlock →</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={s.container}>
-      <View style={s.header}>
-        <Text style={s.pageTitle}>Subscription and payments</Text>
-        <Text style={s.pageSubtitle}>
-          Manage your Seller plan and view payment history
-        </Text>
+      <View style={s.subTopRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.pageTitle}>Billing &amp; Active Plans</Text>
+          <Text style={s.pageSubtitle}>
+            Manage your claimed categories, renewals and payment history
+          </Text>
+        </View>
+        {onSwitchTab && (
+          <TouchableOpacity
+            style={s.claimNewBtn}
+            onPress={() => onSwitchTab('subscription')}
+          >
+            <Text style={s.claimNewBtnText}>🔒 Claim New Category</Text>
+          </TouchableOpacity>
+        )}
       </View>
+
+      {/* Claimed Categories & Active Plans */}
+      {unlockedList.length > 0 && (
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.cardTitle}>Claimed Categories &amp; Active Plans</Text>
+              <Text style={s.helperNote}>
+                Categories you have already unlocked and their annual validity status
+              </Text>
+            </View>
+            <StatusPill status={sub.status} compact />
+          </View>
+
+          <View style={{ gap: 10 }}>
+            {unlockedList.map((catName) => (
+              <View key={catName} style={s.claimedPlanCard}>
+                <View style={s.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.claimTitle}>{catName}</Text>
+                    <Text style={s.claimDocNote}>
+                      Verified Seller Annual Membership · ₹365 / year
+                    </Text>
+                  </View>
+                  <View style={s.activePlanBadge}>
+                    <Text style={s.activePlanBadgeText}>
+                      Active · {sub.daysRemaining || 365}d left
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={s.claimedDatesRow}>
+                  <View style={s.claimedDateBox}>
+                    <Text style={s.cellLabel}>Activated</Text>
+                    <Text style={s.cellValue}>{sub.startDate || 'Active'}</Text>
+                  </View>
+                  <View style={s.claimedDateBox}>
+                    <Text style={s.cellLabel}>Expires on</Text>
+                    <Text style={s.cellValue}>{sub.expiryDate || '1 year'}</Text>
+                  </View>
+                </View>
+
+                {onAddProductForCategory && (
+                  <TouchableOpacity
+                    style={s.addProdCatBtn}
+                    onPress={() => onAddProductForCategory(catName)}
+                  >
+                    <Text style={s.addProdCatBtnText}>+ Add Product</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Current Subscription Card */}
       <View style={s.card}>
@@ -217,6 +687,34 @@ export default function SellerSubscriptionView({
           You will be taken to the secure payment gateway. Your subscription activates after payment is confirmed.
         </Text>
       </View>
+
+      {/* Unlock Additional Classifications Card */}
+      {lockedCategories.length > 0 && (
+        <View style={s.card}>
+          <View style={s.cardHead}>
+            <Text style={s.cardTitle}>Unlock additional classifications</Text>
+            <Text style={s.headTag}>₹365 / category</Text>
+          </View>
+          <Text style={s.helperNote}>
+            Expand into new Admin-synced classifications. Already unlocked:{' '}
+            {Array.from(unlockedSet).length > 0 ? (profile?.unlockedCategories || profile?.sellerTypes || []).join(', ') : 'None'}
+          </Text>
+          <View style={{ gap: 8, marginTop: 10 }}>
+            {lockedCategories.map((catName) => (
+              <TouchableOpacity
+                key={catName}
+                style={s.planOption}
+                onPress={() => onUnlockClassification?.(catName)}
+              >
+                <View style={s.planLeft}>
+                  <Text style={s.planName}>{catName}</Text>
+                </View>
+                <Text style={s.planPrice}>Unlock • ₹365 →</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Payment Flow Card */}
       <View style={s.card}>
@@ -496,5 +994,107 @@ const s = StyleSheet.create({
   },
   historyDetails: { fontSize: 12, color: '#3D4C42', fontWeight: '600' },
   historyTxn: { fontSize: 11.5, color: '#58665E' },
+
+  subTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  switchTabBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D6D9D4',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  switchTabBtnText: { fontSize: 11.5, fontWeight: '700', color: '#1F2922' },
+  manageLink: { fontSize: 12, fontWeight: '700', color: '#174B35' },
+  activePillsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  activeCatPill: {
+    backgroundColor: '#ECF9C4',
+    borderWidth: 1,
+    borderColor: '#C5E37A',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  activeCatPillText: { fontSize: 12, fontWeight: '800', color: '#0B3C26' },
+  availCountPill: {
+    backgroundColor: '#ECF9C4',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  availCountText: { fontSize: 11, fontWeight: '800', color: '#0B3C26' },
+  claimCard: {
+    borderWidth: 1,
+    borderColor: '#E5E2DA',
+    borderRadius: 14,
+    backgroundColor: '#FCFBF8',
+    padding: 14,
+    gap: 8,
+  },
+  claimTitle: { fontSize: 14.5, fontWeight: '800', color: '#0B3C26', flex: 1 },
+  pricePill: {
+    backgroundColor: '#EAF5EC',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  pricePillText: { fontSize: 11.5, fontWeight: '800', color: '#1D7446' },
+  claimDesc: { fontSize: 12, color: '#4A594E', lineHeight: 17 },
+  claimDocNote: { fontSize: 11.5, color: '#6E7D72', fontWeight: '600' },
+  claimBtn: {
+    marginTop: 4,
+    backgroundColor: '#C5F340',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  claimBtnText: { fontSize: 13, fontWeight: '800', color: '#0B3C26' },
+  claimNewBtn: {
+    backgroundColor: '#C5F340',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  claimNewBtnText: { fontSize: 12, fontWeight: '800', color: '#0B3C26' },
+  claimedPlanCard: {
+    borderWidth: 1,
+    borderColor: '#E5E2DA',
+    borderRadius: 14,
+    backgroundColor: '#FAF9F5',
+    padding: 12,
+    gap: 10,
+  },
+  activePlanBadge: {
+    backgroundColor: '#EAF5EC',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  activePlanBadgeText: { fontSize: 11, fontWeight: '800', color: '#1D7446' },
+  claimedDatesRow: { flexDirection: 'row', gap: 10 },
+  claimedDateBox: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#ECE9E0',
+    borderRadius: 10,
+    padding: 8,
+  },
+  addProdCatBtn: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#ECF9C4',
+    borderWidth: 1,
+    borderColor: '#C5E37A',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  addProdCatBtnText: { fontSize: 12, fontWeight: '800', color: '#0B3C26' },
 });
 

@@ -19,7 +19,6 @@ import {
   SellerIcon,
   StatusPill,
 } from './SellerUiKit';
-import { SELLER_CATEGORIES_LIST } from '../../services/sellerPortalApi';
 
 const STATUS_OPTIONS = [
   'All statuses',
@@ -41,7 +40,10 @@ const AVAILABILITY_OPTIONS = [
 
 export default function SellerProductsView({
   products = [],
-  categories = SELLER_CATEGORIES_LIST,
+  categories = [],
+  categoriesLoading = false,
+  categoriesError = '',
+  onRetryCategories,
   loading = false,
   initialStatusFilter = 'All statuses',
   onAddProduct,
@@ -62,9 +64,10 @@ export default function SellerProductsView({
   }, [initialStatusFilter]);
 
   const categoryOptions = useMemo(() => {
-    const names = categories
-      .filter((c) => c.status !== 'Inactive')
-      .map((c) => c.code || c.name);
+    const names = (Array.isArray(categories) ? categories : [])
+      .filter((c) => String(c?.status || 'Active').toLowerCase() === 'active')
+      .map((c) => String(c.name || c.code || '').trim())
+      .filter(Boolean);
     const productCats = products.map((p) => p.category).filter(Boolean);
     return ['All categories', ...Array.from(new Set([...names, ...productCats]))];
   }, [categories, products]);
@@ -366,6 +369,11 @@ export default function SellerProductsView({
               ? statusFilter
               : availabilityFilter
         }
+        searchable={pickerType === 'category'}
+        searchPlaceholder="Search categories..."
+        loading={pickerType === 'category' && categoriesLoading}
+        error={pickerType === 'category' ? categoriesError : ''}
+        onRetry={pickerType === 'category' ? onRetryCategories : undefined}
         onSelect={(item) => {
           if (pickerType === 'category') setCategoryFilter(item.value);
           else if (pickerType === 'status') setStatusFilter(item.value);

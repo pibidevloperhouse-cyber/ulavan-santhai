@@ -11,6 +11,7 @@ import {
 import Colors from './src/theme/colors';
 import BuyerOnboarding from './src/screens/BuyerOnboarding';
 import { clearSessionCache } from './src/services/authService';
+import { resolveRoleApproval } from './src/services/approvalStatus';
 
 LogBox.ignoreLogs([
   'SafeAreaView has been deprecated',
@@ -29,6 +30,7 @@ export default function App() {
   const [registeredParam, setRegisteredParam] = useState(false);
   const [prefilledEmail, setPrefilledEmail] = useState('');
   const [resumeRole, setResumeRole] = useState(null);
+  const [unlockCategory, setUnlockCategory] = useState(null);
 
   // Ensures non-authenticated users land on 'landing' screen unless navigating to public screens
   const currentView = !user && !['landing', 'login', 'register', 'get-started', 'buyer-onboarding', 'seller-onboarding'].includes(activeScreen)
@@ -50,6 +52,7 @@ export default function App() {
   };
 
   const handleNavigateToGetStarted = () => {
+    setUnlockCategory(null);
     setActiveScreen('get-started');
   };
 
@@ -68,12 +71,17 @@ export default function App() {
   };
 
   const handleSelectRoleFromGetStarted = (role, payload = null) => {
-    setUser((prev) => ({
-      ...(prev || {}),
+    const mergedUser = {
+      ...(user || {}),
       ...(payload && typeof payload === 'object' ? payload : {}),
       role: role === 'seller' ? 'SELLER' : 'BUYER',
       activeRole: role,
-    }));
+    };
+    setUser(mergedUser);
+    if (payload?.redirectTo === 'get-started' || resolveRoleApproval(mergedUser, role).blocked) {
+      setActiveScreen('get-started');
+      return;
+    }
     setActiveScreen(role === 'seller' ? 'seller-dashboard' : 'home');
   };
 
@@ -81,6 +89,7 @@ export default function App() {
     setUser(null);
     setToken(null);
     setRegisteredParam(false);
+    setUnlockCategory(null);
     setActiveScreen('landing');
   };
 
@@ -114,21 +123,34 @@ export default function App() {
             onNavigateToOnboarding={(role) => {
               setActiveScreen(role === 'seller' ? 'seller-onboarding' : 'buyer-onboarding');
             }}
+            onUserUpdated={(updatedUser) =>
+              setUser((prev) => ({ ...(prev || {}), ...updatedUser }))
+            }
             onLogout={handleLogout}
           />
         )}
 
         {['buyer-onboarding', 'seller-onboarding'].includes(currentView) && (
-          <BuyerOnboarding key={currentView} isSeller={currentView === 'seller-onboarding'} user={user} token={token}
+          <BuyerOnboarding
+            key={`${currentView}-${unlockCategory || 'base'}`}
+            isSeller={currentView === 'seller-onboarding'}
+            unlockCategory={unlockCategory}
+            isUnlockMode={Boolean(unlockCategory)}
+            user={user}
+            token={token}
             onChangeRole={handleNavigateToGetStarted}
-            onSwitchRole={() => setActiveScreen(currentView === 'seller-onboarding' ? 'buyer-onboarding' : 'seller-onboarding')}
+            onSwitchRole={() => {
+              setUnlockCategory(null);
+              setActiveScreen(currentView === 'seller-onboarding' ? 'buyer-onboarding' : 'seller-onboarding');
+            }}
             onLogout={() => { clearSessionCache(); handleLogout(); }}
-            onComplete={(payload) =>
+            onComplete={(payload) => {
+              setUnlockCategory(null);
               handleSelectRoleFromGetStarted(
                 currentView === 'seller-onboarding' ? 'seller' : 'buyer',
                 payload
-              )
-            }
+              );
+            }}
           />
         )}
 
@@ -138,7 +160,10 @@ export default function App() {
             token={token}
             onLogout={handleLogout}
             onNavigateToGetStarted={handleNavigateToGetStarted}
-            onOpenSellerOnboarding={() => setActiveScreen('seller-onboarding')}
+            onOpenSellerOnboarding={(targetCategory = null) => {
+              setUnlockCategory(typeof targetCategory === 'string' ? targetCategory : null);
+              setActiveScreen('seller-onboarding');
+            }}
             onUserUpdated={(updatedUser) =>
               setUser((prev) => ({ ...(prev || {}), ...updatedUser }))
             }
@@ -169,6 +194,9 @@ export default function App() {
             token={token}
             onLogout={handleLogout}
             onNavigateToGetStarted={handleNavigateToGetStarted}
+            onUserUpdated={(updatedUser) =>
+              setUser((prev) => ({ ...(prev || {}), ...updatedUser }))
+            }
           />
         )}
       </View>
