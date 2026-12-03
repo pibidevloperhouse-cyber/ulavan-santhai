@@ -369,9 +369,14 @@ export default function SellerOnboardingStep1({
       {/* Dynamic Backend Compliance Questions */}
       {complianceQuestions.length > 0 && (
         <View style={st.complianceCard}>
-          <Text style={st.complianceTitle}>Classification Compliance Details</Text>
+          <View style={st.classificationHeader}>
+            <Text style={st.complianceTitle}>Compliance &amp; License Details</Text>
+            <View style={st.reqPill}>
+              <Text style={st.reqPillText}>Category Requirements</Text>
+            </View>
+          </View>
           {complianceQuestions.map((q) => {
-            const val = answers[q.answerKey] || '';
+            const val = answers[q.answerKey] || (q.type === 'Yes / No' ? 'No' : '');
             const followUpKey = `${q.answerKey}_followUp`;
 
             if (q.type === 'Yes / No') {
@@ -1025,5 +1030,18 @@ const st = StyleSheet.create({
   locationGridRow: {
     flexDirection: 'row',
     gap: 10,
+  },
+  reqPill: {
+    backgroundColor: '#E8F0E3',
+    borderWidth: 1,
+    borderColor: '#729B59',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  reqPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#174B35',
   },
 });

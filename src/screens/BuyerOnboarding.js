@@ -570,14 +570,14 @@ export default function BuyerOnboarding({
         return setError('Please select at least one Seller Classification / Category.');
       }
       for (const q of complianceQuestions) {
-        const val = String(answers[q.answerKey] || '').trim();
+        const val = String(answers[q.answerKey] || (q.type === 'Yes / No' ? 'No' : '')).trim();
         if (q.required && !val) {
           return setError(`Please answer: ${q.question}`);
         }
-        if (q.type === 'Yes / No' && val === 'Yes' && q.followUpLabel) {
+        if (q.type === 'Yes / No' && val === 'Yes' && (q.followUpLabel || q.followUpKey)) {
           const followVal = String(answers[`${q.answerKey}_followUp`] || '').trim();
           if (q.required && !followVal) {
-            return setError(`Please enter ${q.followUpLabel}.`);
+            return setError(`Please enter ${q.followUpLabel || 'the registration number'}.`);
           }
         }
       }
@@ -617,6 +617,16 @@ export default function BuyerOnboarding({
 
   function buildSellerDataPayload() {
     const cleanBusinessName = sellerBusinessName.trim();
+    const onboardingDetails = {};
+    for (const q of complianceQuestions) {
+      const k = q.key || q.id;
+      if (k) {
+        onboardingDetails[k] = answers[q.answerKey] || (q.type === 'Yes / No' ? 'No' : '');
+      }
+      if (q.followUpKey && answers[`${q.answerKey}_followUp`]) {
+        onboardingDetails[q.followUpKey] = answers[`${q.answerKey}_followUp`];
+      }
+    }
     return {
       sellerType: sellerTypes[0] || profile.sellerType,
       sellerTypes,
@@ -630,6 +640,7 @@ export default function BuyerOnboarding({
       farmerFarmName: cleanBusinessName,
       otherSellerName: cleanBusinessName,
       businessName: cleanBusinessName,
+      onboardingDetails,
       ...fieldValues,
       ...answers,
     };
@@ -732,13 +743,15 @@ export default function BuyerOnboarding({
     };
     if (isSeller) {
       const sellerNorm = String(syncedLiveUser?.sellerStatus || '').toLowerCase();
-      const sellerApproved = !['rejected', 'suspended'].includes(sellerNorm);
+      const sellerApproved =
+        syncedLiveUser?.sellerApproved === true ||
+        ['approved', 'active'].includes(sellerNorm);
       return {
         ...baseUser,
         sellerOnboarded: true,
         sellerPaid: true,
         sellerApproved,
-        sellerStatus: syncedLiveUser?.sellerStatus || (sellerApproved ? 'Approved' : 'Rejected'),
+        sellerStatus: syncedLiveUser?.sellerStatus || (sellerApproved ? 'Approved' : 'Pending Review'),
         latestPayment: proof,
         sellerTypes: Array.from(new Set([...(Array.isArray(syncedLiveUser?.sellerTypes) ? syncedLiveUser.sellerTypes : []), ...existingUnlockedCategories, ...sellerTypes])),
         unlockedCategories: Array.from(new Set([...(Array.isArray(syncedLiveUser?.unlockedCategories) ? syncedLiveUser.unlockedCategories : []), ...existingUnlockedCategories, ...sellerTypes])),
@@ -750,13 +763,15 @@ export default function BuyerOnboarding({
     }
 
     const buyerNorm = String(syncedLiveUser?.buyerStatus || '').toLowerCase();
-    const buyerApproved = !['rejected', 'suspended'].includes(buyerNorm);
+    const buyerApproved =
+      syncedLiveUser?.buyerApproved === true ||
+      ['approved', 'active'].includes(buyerNorm);
     return {
       ...baseUser,
       buyerOnboarded: true,
       buyerPaid: true,
       buyerApproved,
-      buyerStatus: syncedLiveUser?.buyerStatus || (buyerApproved ? 'Active' : 'Rejected'),
+      buyerStatus: syncedLiveUser?.buyerStatus || (buyerApproved ? 'Approved' : 'Pending Review'),
       latestPayment: proof,
     };
   }
@@ -1197,11 +1212,7 @@ export default function BuyerOnboarding({
                       </>
                     ) : (
                       <>
-                        <Action onPress={() => onComplete?.(postPayPayload)}>
-                          {isSeller ? 'Open Workspace Dashboard →' : 'Explore Marketplace →'}
-                        </Action>
                         <Action
-                          secondary
                           onPress={() =>
                             onComplete?.({
                               ...postPayPayload,
@@ -1209,7 +1220,10 @@ export default function BuyerOnboarding({
                             })
                           }
                         >
-                          Return to Marketplace Roles
+                          Continue to Marketplace Roles →
+                        </Action>
+                        <Action secondary onPress={() => onComplete?.(postPayPayload)}>
+                          {isSeller ? 'Open Workspace Dashboard →' : 'Explore Marketplace →'}
                         </Action>
                       </>
                     )}

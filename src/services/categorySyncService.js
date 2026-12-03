@@ -334,29 +334,54 @@ export function normalizeClassificationItem(raw, defaultRole = 'seller') {
     String(raw.status || '').toLowerCase() === 'inactive' ||
     String(raw.status || '').toLowerCase() === 'disabled';
 
-  const complianceFields = Array.isArray(raw.complianceFields)
-    ? raw.complianceFields
-        .filter((f) => f && String(f.question || f.label || '').trim())
-        .map((f, idx) => ({
-          id: f.id || `cmp_${idx}`,
-          question: String(f.question || f.label || '').trim(),
-          type: f.type || 'Text',
-          required: Boolean(f.required),
-          followUpLabel: String(f.followUpLabel || '').trim(),
-          options: sanitizeList(f.options),
-        }))
-    : [];
+  const rawComplianceList =
+    Array.isArray(raw.complianceFields) && raw.complianceFields.length > 0
+      ? raw.complianceFields
+      : Array.isArray(raw.onboardingSchema)
+        ? raw.onboardingSchema
+        : [];
 
-  const productFields = Array.isArray(raw.productFields)
-    ? raw.productFields
-        .filter((f) => f && String(f.label || f.name || '').trim())
-        .map((f, idx) => ({
-          id: f.id || `prd_${idx}`,
-          label: String(f.label || f.name || '').trim(),
-          type: f.type || 'Text',
-          required: Boolean(f.required),
-        }))
-    : [];
+  const complianceFields = rawComplianceList
+    .filter((f) => f && String(f.question || f.label || '').trim())
+    .map((f, idx) => {
+      const tNorm = String(f.type || 'Text').trim().toLowerCase();
+      const normType =
+        tNorm === 'yesno' || tNorm === 'yes / no' || tNorm === 'yes_no'
+          ? 'Yes / No'
+          : tNorm === 'select'
+            ? 'Select'
+            : 'Text';
+      return {
+        id: f.key || f.id || `cmp_${idx}`,
+        key: f.key || f.id || `cmp_${idx}`,
+        question: String(f.question || f.label || '').trim(),
+        type: normType,
+        required: Boolean(f.required),
+        followUpKey: String(f.followUpKey || '').trim(),
+        followUpLabel: String(
+          f.followUpLabel || (f.followUpKey ? 'License / Registration Number' : '')
+        ).trim(),
+        options: sanitizeList(f.options),
+      };
+    });
+
+  const rawProductList =
+    Array.isArray(raw.productFields) && raw.productFields.length > 0
+      ? raw.productFields
+      : Array.isArray(raw.formSchema)
+        ? raw.formSchema
+        : Array.isArray(raw.productSchema)
+          ? raw.productSchema
+          : [];
+
+  const productFields = rawProductList
+    .filter((f) => f && String(f.label || f.name || '').trim())
+    .map((f, idx) => ({
+      id: f.key || f.id || `prd_${idx}`,
+      label: String(f.label || f.name || '').trim(),
+      type: f.type || 'Text',
+      required: Boolean(f.required),
+    }));
 
   return {
     id: String(raw.id || label || displayName),

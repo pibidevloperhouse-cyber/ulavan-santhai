@@ -13,13 +13,19 @@ export function resolveRoleApproval(user, role = 'seller') {
     const normStatus = String(rawStatus || '').trim().toLowerCase();
     const isRejected = normStatus === 'rejected';
     const isSuspended = normStatus === 'suspended';
-    const approved = onboarded && !isRejected && !isSuspended;
+    const approved =
+      onboarded &&
+      !isRejected &&
+      !isSuspended &&
+      (user?.sellerApproved === true ||
+        normStatus === 'approved' ||
+        normStatus === 'active');
 
     const status = !onboarded
       ? null
       : approved
         ? 'Approved'
-        : rawStatus || 'Rejected';
+        : rawStatus || 'Pending Review';
 
     const buttonText = !onboarded
       ? 'Complete Seller Form (4 Steps)'
@@ -27,13 +33,15 @@ export function resolveRoleApproval(user, role = 'seller') {
         ? 'Open Seller Dashboard'
         : isRejected
           ? 'Application Rejected'
-          : 'Account Suspended';
+          : isSuspended
+            ? 'Account Suspended'
+            : 'Awaiting Admin Approval';
 
     const noticeMessage = isRejected
       ? 'Your Seller application was rejected by the Admin. Please contact support.'
       : isSuspended
         ? 'Your Seller account has been suspended by the Admin.'
-        : 'Please complete Seller onboarding to access the Seller Dashboard.';
+        : 'Your Seller account is awaiting Admin approval. You can access the Seller Dashboard only after the Admin approves your application.';
 
     return {
       role: 'seller',
@@ -74,7 +82,13 @@ export function resolveRoleApproval(user, role = 'seller') {
   const isRejected = normStatus === 'rejected';
   const isSuspended = normStatus === 'suspended';
 
-  const approved = onboarded && !isRejected && !isSuspended;
+  const approved =
+    onboarded &&
+    !isRejected &&
+    !isSuspended &&
+    (user?.buyerApproved === true ||
+      normStatus === 'approved' ||
+      normStatus === 'active');
 
   const status = !onboarded
     ? null
