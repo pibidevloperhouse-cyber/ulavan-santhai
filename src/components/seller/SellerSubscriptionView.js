@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -64,16 +65,36 @@ export default function SellerSubscriptionView({
     }
   }, [initialUnlockCategory]);
 
-  const unlockedList = Array.isArray(profile?.unlockedCategories) && profile.unlockedCategories.length > 0
+  const rawUnlockedList = Array.isArray(profile?.unlockedCategories) && profile.unlockedCategories.length > 0
     ? profile.unlockedCategories
     : Array.isArray(profile?.sellerTypes) && profile.sellerTypes.length > 0
       ? profile.sellerTypes
       : [];
-  const unlockedSet = new Set(
-    unlockedList
-      .map((c) => String(c || '').trim().toLowerCase())
-      .filter(Boolean)
-  );
+  const catByKey = new Map();
+  for (const c of (Array.isArray(categories) ? categories : [])) {
+    if (!c) continue;
+    const display = String(c.name || c.code || '').trim();
+    if (!display) continue;
+    if (c.id) catByKey.set(String(c.id).trim().toLowerCase(), display);
+    if (c.code) catByKey.set(String(c.code).trim().toLowerCase(), display);
+    if (c.name) catByKey.set(String(c.name).trim().toLowerCase(), display);
+  }
+  const unlockedList = [];
+  const unlockedSeen = new Set();
+  for (const rawItem of rawUnlockedList) {
+    const clean = String(rawItem || '').trim();
+    if (!clean) continue;
+    const resolved = catByKey.get(clean.toLowerCase()) || clean;
+    const norm = resolved.toLowerCase();
+    if (!unlockedSeen.has(norm)) {
+      unlockedSeen.add(norm);
+      unlockedList.push(resolved);
+    }
+  }
+  const unlockedSet = new Set([
+    ...rawUnlockedList.map((c) => String(c || '').trim().toLowerCase()).filter(Boolean),
+    ...unlockedList.map((c) => String(c || '').trim().toLowerCase()).filter(Boolean),
+  ]);
   const lockedCategoryObjects = (Array.isArray(categories) ? categories : [])
     .filter((c) => c && c.status !== 'Inactive')
     .filter((c) => {
@@ -412,7 +433,7 @@ export default function SellerSubscriptionView({
 
         <View style={s.card}>
           <View style={s.cardHead}>
-            <Text style={s.cardTitle}>
+            <Text style={[s.cardTitle, { flex: 1, minWidth: 180 }]}>
               ✓ Already Active on Your Account ({unlockedList.length})
             </Text>
             {onSwitchTab && (
@@ -436,7 +457,7 @@ export default function SellerSubscriptionView({
 
         <View style={s.card}>
           <View style={s.cardHead}>
-            <View>
+            <View style={{ flex: 1, minWidth: 180 }}>
               <Text style={s.cardTitle}>Available Categories to Claim</Text>
               <Text style={s.helperNote}>
                 Select a category to view its verification requirements and unlock access
@@ -502,9 +523,9 @@ export default function SellerSubscriptionView({
     <View style={s.container}>
       <View style={s.subTopRow}>
         <View style={{ flex: 1 }}>
-          <Text style={s.pageTitle}>Billing &amp; Active Plans</Text>
+          <Text style={s.pageTitle}>Billing &amp; active plans</Text>
           <Text style={s.pageSubtitle}>
-            Manage your claimed categories, renewals and payment history
+            Track your already claimed categories, expiry dates, and payment history
           </Text>
         </View>
         {onSwitchTab && (
@@ -512,16 +533,32 @@ export default function SellerSubscriptionView({
             style={s.claimNewBtn}
             onPress={() => onSwitchTab('subscription')}
           >
-            <Text style={s.claimNewBtnText}>🔒 Claim New Category</Text>
+            <Text style={s.claimNewBtnText}>🔒 Unlock New Category</Text>
           </TouchableOpacity>
         )}
+      </View>
+
+      {/* 3 KPI Summary Cards */}
+      <View style={s.kpiRow}>
+        <View style={s.kpiCard}>
+          <Text style={s.kpiLabel}>Active Categories</Text>
+          <Text style={s.kpiValue}>{unlockedList.length}</Text>
+        </View>
+        <View style={s.kpiCard}>
+          <Text style={s.kpiLabel}>Next Plan Expiry</Text>
+          <Text style={s.kpiValue}>{sub.daysRemaining || 365} days left</Text>
+        </View>
+        <View style={s.kpiCard}>
+          <Text style={s.kpiLabel}>Total Payments</Text>
+          <Text style={s.kpiValue}>{paymentHistory.length}</Text>
+        </View>
       </View>
 
       {/* Claimed Categories & Active Plans */}
       {unlockedList.length > 0 && (
         <View style={s.card}>
           <View style={s.cardHead}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 180 }}>
               <Text style={s.cardTitle}>Claimed Categories &amp; Active Plans</Text>
               <Text style={s.helperNote}>
                 Categories you have already unlocked and their annual validity status
@@ -568,6 +605,28 @@ export default function SellerSubscriptionView({
                 )}
               </View>
             ))}
+          </View>
+
+          <View style={s.claimedFooterRow}>
+            <Text style={s.claimedFooterNote}>
+              Plan pricing and annual duration are managed from Admin configuration.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {onSwitchTab && (
+                <TouchableOpacity
+                  style={s.claimNewBtn}
+                  onPress={() => onSwitchTab('subscription')}
+                >
+                  <Text style={s.claimNewBtnText}>🔒 Claim New Category</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={s.switchTabBtn}
+                onPress={() => onScrollToHistory?.(historyY.current)}
+              >
+                <Text style={s.switchTabBtnText}>Payment History</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       )}
@@ -810,7 +869,27 @@ export default function SellerSubscriptionView({
                 </View>
                 <View style={s.historySubBox}>
                   <Text style={s.historyDetails}>{item.subscriptionDetails}</Text>
-                  <Text style={s.historyTxn}>TXN: {item.transactionId}</Text>
+                  <View style={s.rowBetween}>
+                    <Text style={[s.historyTxn, { flex: 1 }]}>TXN: {item.transactionId}</Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        Share.share({
+                          title: 'Ulavan Mart Payment Receipt',
+                          message:
+                            `Ulavan Mart — Payment Receipt\n` +
+                            `Seller: ${profile?.businessName || 'Seller'}\n` +
+                            `Date: ${item.date}\n` +
+                            `Amount: ${item.amount}\n` +
+                            `Payment Type: ${item.paymentType}\n` +
+                            `Status: ${item.status}\n` +
+                            `Transaction ID: ${item.transactionId}\n` +
+                            `Details: ${item.subscriptionDetails}`,
+                        }).catch(() => {});
+                      }}
+                    >
+                      <Text style={s.downloadReceiptLink}>Download receipt</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
             ))}
@@ -849,6 +928,7 @@ const s = StyleSheet.create({
   },
   cardHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -1096,5 +1176,26 @@ const s = StyleSheet.create({
     paddingVertical: 7,
   },
   addProdCatBtnText: { fontSize: 12, fontWeight: '800', color: '#0B3C26' },
+  kpiRow: { flexDirection: 'row', gap: 8 },
+  kpiCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E8E4DB',
+    borderRadius: 12,
+    padding: 10,
+    gap: 4,
+  },
+  kpiLabel: { fontSize: 10.5, fontWeight: '600', color: '#6E7D72' },
+  kpiValue: { fontSize: 13.5, fontWeight: '800', color: '#0B3C26' },
+  claimedFooterRow: {
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F0ECE4',
+    gap: 8,
+  },
+  claimedFooterNote: { fontSize: 11.5, color: '#6E7D72' },
+  downloadReceiptLink: { fontSize: 12, fontWeight: '700', color: '#174B35' },
 });
 

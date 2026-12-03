@@ -1,5 +1,5 @@
-﻿import React, { useEffect, useRef } from 'react';
-import { Modal, Platform, Pressable, SafeAreaView, Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Linking, Modal, Platform, Pressable, SafeAreaView, Text } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 export default function BuyerCheckout({ order, onResult, onCancel, planName = 'Buyer Verified Plan' }) {
@@ -52,10 +52,28 @@ export default function BuyerCheckout({ order, onResult, onCancel, planName = 'B
           <iframe ref={frame} title={planName + ' checkout'} srcDoc={html}
             style={{ flex: 1, width: '100%', border: 0 }} allow="payment" />
         ) : (
-          <WebView source={{ html }} originWhitelist={['about:blank', 'https://*']}
+          <WebView
+            source={{ html, baseUrl: 'https://checkout.razorpay.com' }}
+            originWhitelist={['*']}
+            javaScriptEnabled
+            domStorageEnabled
+            thirdPartyCookiesEnabled
+            sharedCookiesEnabled
+            mixedContentMode="compatibility"
+            javaScriptCanOpenWindowsAutomatically
+            setSupportMultipleWindows={false}
+            onShouldStartLoadWithRequest={(req) => {
+              const url = req?.url || '';
+              if (/^(upi|tez|phonepe|paytmmp|gpay|intent):\/\//i.test(url)) {
+                Linking.openURL(url).catch(() => {});
+                return false;
+              }
+              return true;
+            }}
             onMessage={event => {
               try { receive(JSON.parse(event.nativeEvent.data)); } catch { /* Ignore unrelated gateway messages. */ }
-            }} />
+            }}
+          />
         )}
       </SafeAreaView>
     </Modal>
