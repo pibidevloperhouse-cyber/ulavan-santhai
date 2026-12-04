@@ -8,11 +8,17 @@ export function resolveRoleApproval(user, role = 'seller') {
   const isSeller = role === 'seller';
 
   if (isSeller) {
-    const onboarded = Boolean(user?.sellerOnboarded || user?.sellerPaid);
     const rawStatus = user?.sellerStatus || user?.sellerProfileStatus || null;
     const normStatus = String(rawStatus || '').trim().toLowerCase();
     const isRejected = normStatus === 'rejected';
     const isSuspended = normStatus === 'suspended';
+    const onboarded = Boolean(
+      user?.sellerPaid ||
+        user?.sellerApproved === true ||
+        ['approved', 'active'].includes(normStatus) ||
+        isRejected ||
+        isSuspended
+    );
     const approved =
       onboarded &&
       !isRejected &&
@@ -76,11 +82,17 @@ export function resolveRoleApproval(user, role = 'seller') {
   }
 
   // Buyer role status resolution
-  const onboarded = Boolean(user?.buyerOnboarded || user?.buyerPaid);
   const rawStatus = user?.buyerStatus || user?.buyerProfileStatus || null;
   const normStatus = String(rawStatus || '').trim().toLowerCase();
   const isRejected = normStatus === 'rejected';
   const isSuspended = normStatus === 'suspended';
+  const onboarded = Boolean(
+    user?.buyerPaid ||
+      user?.buyerApproved === true ||
+      ['approved', 'active'].includes(normStatus) ||
+      isRejected ||
+      isSuspended
+  );
 
   const approved =
     onboarded &&

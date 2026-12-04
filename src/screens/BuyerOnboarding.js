@@ -1,6 +1,7 @@
 import { buyerClassifications } from './classificationFields';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BrandLogo } from '../components/landing/LandingNavbar';
 import BuyerCheckout from '../components/BuyerCheckout';
 import DocumentUploader from '../components/DocumentUploader';
@@ -339,10 +340,16 @@ export default function BuyerOnboarding({
   const [order, setOrder] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [verifiedLiveUser, setVerifiedLiveUser] = useState(null);
+  const [hydratingDraft, setHydratingDraft] = useState(true);
+  const [resumeNotice, setResumeNotice] = useState('');
+  const draftHydratedRef = useRef(false);
   const lock = useRef(false);
   const scroller = useRef(null);
 
   const activeToken = token || getSessionCache()?.token || null;
+  const draftStorageKey = `@ulavan_onboarding_draft_v1_${isSeller ? 'seller' : 'buyer'}_${String(
+    user?.id || user?.email || 'guest'
+  ).toLowerCase()}`;
 
   const syncAdminCategories = useCallback(async () => {
     setIsSyncingCategories(true);
@@ -387,6 +394,164 @@ export default function BuyerOnboarding({
       sub?.remove?.();
     };
   }, [syncAdminCategories]);
+
+  // Hydrate previously filled onboarding details from backend + local draft before enabling Payment
+  useEffect(() => {
+    let active = true;
+    async function hydrateSavedOnboarding() {
+      setHydratingDraft(true);
+      try {
+        const [rawDraft, liveRes, roleProfileRes] = await Promise.all([
+          AsyncStorage.getItem(draftStorageKey).catch(() => null),
+          activeToken ? fetchLiveUser(activeToken).catch(() => null) : Promise.resolve(null),
+          activeToken
+            ? fetch(
+                `${getBaseUrl()}/api/v1/${isSeller ? 'seller/profile' : 'buyer/profile'}`,
+                {
+                  headers: {
+                    Authorization: `Bearer ${activeToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                }
+              )
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+        if (!active) return;
+
+        let localDraft = null;
+        if (rawDraft) {
+          try {
+            localDraft = JSON.parse(rawDraft);
+          } catch {
+            localDraft = null;
+          }
+        }
+
+        const remoteUser = liveRes?.success ? liveRes.data : null;
+        const remoteRoleData =
+          roleProfileRes?.data?.profile ||
+          roleProfileRes?.data ||
+          (isSeller ? remoteUser?.sellerData : remoteUser?.buyerData) ||
+          null;
+
+        const hasRemoteData = Boolean(
+          remoteRoleData &&
+            (remoteRoleData.businessName ||
+              remoteRoleData.farmerFarmName ||
+              remoteRoleData.district ||
+              (Array.isArray(remoteRoleData.sellerTypes) && remoteRoleData.sellerTypes.length > 0))
+        );
+
+        if (localDraft || hasRemoteData) {
+          const mergedProfile = {
+            name: localDraft?.profile?.name || remoteUser?.name || profile.name,
+            email: localDraft?.profile?.email || remoteUser?.email || profile.email,
+            mobile: localDraft?.profile?.mobile || remoteUser?.mobile || profile.mobile,
+            buyerType:
+              localDraft?.profile?.buyerType ||
+              remoteRoleData?.buyerType ||
+              profile.buyerType,
+            sellerType:
+              localDraft?.profile?.sellerType ||
+              remoteRoleData?.sellerType ||
+              profile.sellerType,
+            address:
+              localDraft?.profile?.address ||
+              remoteRoleData?.farmAddress ||
+              remoteRoleData?.address ||
+              profile.address,
+            district:
+              localDraft?.profile?.district ||
+              remoteRoleData?.district ||
+              profile.district,
+            city:
+              localDraft?.profile?.city ||
+              remoteRoleData?.village ||
+              remoteRoleData?.city ||
+              profile.city,
+            pinCode:
+              localDraft?.profile?.pinCode ||
+              remoteRoleData?.pinCode ||
+              profile.pinCode,
+          };
+          setProfile(mergedProfile);
+
+          const restoredBiz =
+            localDraft?.sellerBusinessName ||
+            remoteRoleData?.businessName ||
+            remoteRoleData?.farmerFarmName ||
+            remoteRoleData?.otherSellerName ||
+            '';
+          if (restoredBiz) setSellerBusinessName(restoredBiz);
+
+          if (isSeller && !isUnlockMode) {
+            const restoredTypes =
+              Array.isArray(localDraft?.sellerTypes) && localDraft.sellerTypes.length > 0
+                ? localDraft.sellerTypes
+                : Array.isArray(remoteRoleData?.sellerTypes) && remoteRoleData.sellerTypes.length > 0
+                  ? remoteRoleData.sellerTypes
+                  : [];
+            if (restoredTypes.length > 0) setSellerTypes(restoredTypes);
+          }
+
+          if (localDraft?.answers && typeof localDraft.answers === 'object') {
+            setAnswers(localDraft.answers);
+          } else if (remoteRoleData?.onboardingDetails) {
+            setAnswers(remoteRoleData.onboardingDetails);
+          }
+
+          if (localDraft?.files && typeof localDraft.files === 'object') {
+            setFiles(localDraft.files);
+          }
+
+          if (localDraft?.certified) {
+            setCertified(Boolean(localDraft.certified));
+          }
+
+          const savedStep = Number(localDraft?.step || 0);
+          if (savedStep >= 2) {
+            // Land on Review (Step 3) so user verifies all filled data before Payment
+            setStep(2);
+            setResumeNotice('Saved details restored from server. Please review before paying.');
+          } else if (savedStep === 1) {
+            setStep(1);
+            setResumeNotice('Saved details restored. Continue your document upload.');
+          } else if (hasRemoteData || restoredBiz) {
+            setResumeNotice('Previous details loaded from server. Please verify.');
+          }
+        }
+      } finally {
+        if (active) {
+          draftHydratedRef.current = true;
+          setHydratingDraft(false);
+        }
+      }
+    }
+
+    hydrateSavedOnboarding();
+    return () => {
+      active = false;
+    };
+  }, [draftStorageKey, activeToken, isSeller, isUnlockMode]);
+
+  // Persist draft whenever user fills fields or advances steps before completing payment
+  useEffect(() => {
+    if (!draftHydratedRef.current || receipt) return;
+    const payload = {
+      step,
+      profile,
+      sellerBusinessName,
+      sellerTypes,
+      answers,
+      files,
+      certified,
+      updatedAt: Date.now(),
+    };
+    AsyncStorage.setItem(draftStorageKey, JSON.stringify(payload)).catch(() => {});
+  }, [draftStorageKey, step, profile, sellerBusinessName, sellerTypes, answers, files, certified, receipt]);
 
   const isUploadingAny = Object.keys(uploadingDocs).length > 0;
   const activeBuyerCategoryNames = liveBuyerCategories
@@ -594,6 +759,12 @@ export default function BuyerOnboarding({
     }
     if (!profile.district) return setError('Select your operating district.');
     if (profile.pinCode && !/^[1-9][0-9]{5}$/.test(profile.pinCode)) return setError('Enter a valid six-digit PIN code.');
+    if (activeToken) {
+      const draftPayload = isSeller
+        ? buildSellerDataPayload()
+        : { ...profile, ...fieldValues, buyerTypes: [profile.buyerType || 'Individual'], complianceAnswers: answers };
+      post(isSeller ? 'onboarding/seller-profile' : 'onboarding/buyer-profile', draftPayload).catch(() => {});
+    }
     go(1);
   }
 
@@ -813,6 +984,7 @@ export default function BuyerOnboarding({
       if (cache?.user) {
         cache.user = { ...cache.user, ...nextCompletion };
       }
+      AsyncStorage.removeItem(draftStorageKey).catch(() => {});
       setReceipt(proof);
     });
   }
@@ -886,6 +1058,19 @@ export default function BuyerOnboarding({
 
         {/* Content Body */}
         <View style={s.content} key={step}>
+          {hydratingDraft && (
+            <View style={s.syncBanner}>
+              <ActivityIndicator size="small" color={green} />
+              <Text style={s.syncBannerText}>
+                Loading your saved details from server before payment...
+              </Text>
+            </View>
+          )}
+          {!hydratingDraft && !!resumeNotice && !receipt && (
+            <View style={s.syncBanner}>
+              <Text style={s.syncBannerText}>✓ {resumeNotice}</Text>
+            </View>
+          )}
           {/* Heading Section */}
           <View style={s.intro}>
             <View style={s.icon}>
@@ -1272,8 +1457,12 @@ export default function BuyerOnboarding({
                     <Text style={s.label}>Total Payable</Text>
                     <Text style={s.price}>₹{totalAmount}</Text>
                   </View>
-                  <Action disabled={busy} onPress={pay}>
-                    {busy ? 'Please wait…' : `Subscribe & Pay ₹${totalAmount}  →`}
+                  <Action disabled={busy || hydratingDraft} onPress={pay}>
+                    {hydratingDraft
+                      ? 'Syncing details…'
+                      : busy
+                        ? 'Please wait…'
+                        : `Subscribe & Pay ₹${totalAmount}  →`}
                   </Action>
                   <Text style={s.center}>Official Gateway (UPI, Cards, NetBanking)</Text>
                 </View>
@@ -1288,12 +1477,14 @@ export default function BuyerOnboarding({
             <View style={s.footer}>
               {step < 3 && (
                 <Action
-                  disabled={busy || isUploadingAny}
+                  disabled={busy || isUploadingAny || hydratingDraft}
                   onPress={[continueProfile, continueDocuments, proceed][step]}
                 >
-                  {isUploadingAny
-                    ? 'Uploading document…'
-                    : ['Continue to documents', 'Continue to review', 'Proceed to Payment'][step] + '  →'}
+                  {hydratingDraft
+                    ? 'Syncing saved data…'
+                    : isUploadingAny
+                      ? 'Uploading document…'
+                      : ['Continue to documents', 'Continue to review', 'Proceed to Payment'][step] + '  →'}
                 </Action>
               )}
               <Action secondary disabled={busy} onPress={back}>
@@ -1389,6 +1580,24 @@ export default function BuyerOnboarding({
 }
 
 const s = StyleSheet.create({
+  syncBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#EAF5EC',
+    borderWidth: 1,
+    borderColor: '#BEE3C8',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  syncBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#174B35',
+  },
   buyerProofHeading: { alignItems: 'flex-start', gap: 8 },
   radioRow: { flexDirection: 'row', gap: 20 },
   radioOption: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 },
